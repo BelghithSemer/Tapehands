@@ -1,0 +1,794 @@
+{
+ "broll": [
+  {
+   "type": "clip",
+   "at": "w0001:This",
+   "until": "w0011:You",
+   "props": {
+    "file": "jupiter/jupiter-spin.mp4",
+    "x": 540,
+    "y": 1480,
+    "w": 1160,
+    "shape": "circle",
+    "enter": "rise",
+    "layer": 1
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0011:You",
+   "until": "w0019:Its",
+   "props": {
+    "file": "jupiter/globe.jpg",
+    "x": 540,
+    "y": 1640,
+    "w": 1240,
+    "ratio": 0.5,
+    "rotate": -3,
+    "enter": "rise",
+    "move": "zoom-in",
+    "crop": {
+     "x": 0.65,
+     "y": 0.6,
+     "zoom": 1.6
+    },
+    "layer": 0
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0011:You",
+   "until": "w0019:Its",
+   "props": {
+    "file": "jupiter/jupiter.png",
+    "x": 540,
+    "y": 750,
+    "w": 740,
+    "shape": "circle",
+    "enter": "pop",
+    "layer": 1
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0019:Its",
+   "until": "w0031:And",
+   "props": {
+    "file": "jupiter/spot.jpg",
+    "x": 540,
+    "y": 1650,
+    "w": 1240,
+    "ratio": 0.52,
+    "rotate": 3,
+    "enter": "rise",
+    "move": "zoom-in",
+    "crop": {
+     "x": 0.6,
+     "y": 0.5,
+     "zoom": 1.2
+    },
+    "layer": 0
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0019:Its",
+   "until": "w0031:And",
+   "props": {
+    "file": "jupiter/juno.jpg",
+    "x": 540,
+    "y": 755,
+    "w": 960,
+    "ratio": 0.8,
+    "rotate": -2,
+    "enter": "right",
+    "crop": {
+     "x": 0.16,
+     "y": 0.07,
+     "zoom": 1.8
+    },
+    "layer": 1
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0026:wider",
+   "until": "w0031:And",
+   "props": {
+    "file": "jupiter/earth.png",
+    "x": 540,
+    "y": 755,
+    "w": 429,
+    "shape": "circle",
+    "enter": "drop",
+    "layer": 3
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0031:And",
+   "until": "w0042:In",
+   "props": {
+    "file": "jupiter/globe.jpg",
+    "x": 540,
+    "y": 1640,
+    "w": 1240,
+    "ratio": 0.5,
+    "rotate": 2,
+    "enter": "rise",
+    "move": "zoom-out",
+    "crop": {
+     "x": 0.3,
+     "y": 0.35,
+     "zoom": 1.6
+    },
+    "layer": 0
+   }
+  },
+  {
+   "type": "clip",
+   "at": "w0031:And",
+   "until": "w0042:In",
+   "props": {
+    "file": "jupiter/storm.mp4",
+    "x": 540,
+    "y": 805,
+    "w": 1000,
+    "ratio": 0.6,
+    "from": 3.4,
+    "rotate": 2,
+    "enter": "left",
+    "layer": 1
+   }
+  },
+  {
+   "type": "clip",
+   "at": "w0042:In",
+   "until": "w0050:All",
+   "props": {
+    "file": "jupiter/jupiter-spin.mp4",
+    "x": 540,
+    "y": 1680,
+    "w": 1100,
+    "shape": "circle",
+    "enter": "rise",
+    "layer": 0
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "file": "jupiter/io.png",
+    "x": 320,
+    "y": 545,
+    "w": 236,
+    "shape": "circle",
+    "enter": "pop",
+    "delay": 0,
+    "layer": 2
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "file": "jupiter/europa.png",
+    "x": 765,
+    "y": 545,
+    "w": 202,
+    "shape": "circle",
+    "enter": "pop",
+    "delay": 0.13,
+    "layer": 2
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "file": "jupiter/ganymede.png",
+    "x": 320,
+    "y": 860,
+    "w": 340,
+    "shape": "circle",
+    "enter": "pop",
+    "delay": 0.26,
+    "layer": 2
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "file": "jupiter/callisto.png",
+    "x": 765,
+    "y": 860,
+    "w": 312,
+    "shape": "circle",
+    "enter": "pop",
+    "delay": 0.39,
+    "layer": 2
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0050:All",
+   "until": "w0057:So",
+   "props": {
+    "file": "jupiter/eyepiece.png",
+    "x": 540,
+    "y": 740,
+    "w": 720,
+    "shape": "circle",
+    "enter": "pop",
+    "move": "spin",
+    "layer": 1
+   }
+  },
+  {
+   "type": "image",
+   "at": "w0050:All",
+   "until": "w0057:So",
+   "props": {
+    "file": "jupiter/globe.jpg",
+    "x": 540,
+    "y": 1650,
+    "w": 1240,
+    "ratio": 0.5,
+    "rotate": -2,
+    "enter": "rise",
+    "move": "zoom-in",
+    "crop": {
+     "x": 0.65,
+     "y": 0.6,
+     "zoom": 1.6
+    },
+    "layer": 0
+   }
+  },
+  {
+   "type": "clip",
+   "at": "w0057:So",
+   "props": {
+    "file": "jupiter/jupiter-spin.mp4",
+    "x": 540,
+    "y": 1480,
+    "w": 1160,
+    "shape": "circle",
+    "enter": "rise",
+    "layer": 1
+   }
+  }
+ ],
+ "graphics": [
+  {
+   "type": "title",
+   "at": "w0001:This",
+   "until": "w0006:day",
+   "props": {
+    "x": 540,
+    "y": 560,
+    "w": 940,
+    "text": "This is\n*Jupiter*",
+    "size": 210,
+    "enter": "drop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0006:day",
+   "until": "w0011:You",
+   "props": {
+    "x": 540,
+    "y": 390,
+    "w": 940,
+    "text": "One day lasts",
+    "size": 112,
+    "enter": "left",
+    "rotate": -2,
+    "layer": 5
+   }
+  },
+  {
+   "type": "count",
+   "at": "w0007:lasts",
+   "until": "w0011:You",
+   "props": {
+    "x": 540,
+    "y": 660,
+    "w": 1000,
+    "from": 24,
+    "to": 10,
+    "suffix": "h",
+    "size": 390,
+    "seconds": 0.55,
+    "enter": "pop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "row",
+   "at": "w0015:11",
+   "until": "w0019:Its",
+   "props": {
+    "x": 540,
+    "y": 750,
+    "w": 740,
+    "file": "jupiter/earth.png",
+    "count": 11,
+    "every": 0.09,
+    "layer": 3
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0011:You",
+   "until": "w0019:Its",
+   "props": {
+    "x": 540,
+    "y": 315,
+    "w": 940,
+    "text": "*11* Earths wide",
+    "size": 116,
+    "enter": "drop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0019:Its",
+   "until": "w0026:wider",
+   "props": {
+    "x": 540,
+    "y": 305,
+    "w": 960,
+    "text": "The Great *Red* Spot",
+    "size": 98,
+    "enter": "left",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0026:wider",
+   "until": "w0031:And",
+   "props": {
+    "x": 540,
+    "y": 305,
+    "w": 960,
+    "text": "*Wider* than Earth",
+    "size": 104,
+    "enter": "left",
+    "layer": 5
+   }
+  },
+  {
+   "type": "count",
+   "at": "w0037:more",
+   "until": "w0042:In",
+   "props": {
+    "x": 540,
+    "y": 370,
+    "w": 1000,
+    "from": 0,
+    "to": 100,
+    "suffix": "+ years",
+    "size": 168,
+    "enter": "pop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0031:And",
+   "until": "w0037:more",
+   "props": {
+    "x": 540,
+    "y": 370,
+    "w": 940,
+    "text": "Still *raging*",
+    "size": 140,
+    "enter": "drop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0042:In",
+   "until": "w0044:Galileo",
+   "props": {
+    "x": 540,
+    "y": 640,
+    "w": 1000,
+    "text": "1610",
+    "size": 400,
+    "enter": "pop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0044:Galileo",
+   "until": "w0050:All",
+   "props": {
+    "x": 540,
+    "y": 315,
+    "w": 940,
+    "text": "Galileo's *4* moons",
+    "size": 104,
+    "enter": "drop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "x": 320,
+    "y": 659,
+    "w": 400,
+    "text": "Io",
+    "size": 38,
+    "enter": "pop",
+    "delay": 0.08,
+    "layer": 4,
+    "rotate": -2
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "x": 765,
+    "y": 642,
+    "w": 400,
+    "text": "Europa",
+    "size": 38,
+    "enter": "pop",
+    "delay": 0.21000000000000002,
+    "layer": 4,
+    "rotate": 2
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "x": 320,
+    "y": 1026,
+    "w": 400,
+    "text": "Ganymede",
+    "size": 38,
+    "enter": "pop",
+    "delay": 0.34,
+    "layer": 4,
+    "rotate": -2
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0045:spotted",
+   "until": "w0050:All",
+   "props": {
+    "x": 765,
+    "y": 1012,
+    "w": 400,
+    "text": "Callisto",
+    "size": 38,
+    "enter": "pop",
+    "delay": 0.47000000000000003,
+    "layer": 4,
+    "rotate": 2
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0050:All",
+   "until": "w0057:So",
+   "props": {
+    "x": 540,
+    "y": 310,
+    "w": 960,
+    "text": "A *small* telescope",
+    "size": 104,
+    "enter": "drop",
+    "layer": 5
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0055:small",
+   "until": "w0057:So",
+   "props": {
+    "x": 540,
+    "y": 1040,
+    "w": 700,
+    "text": "Roughly his view",
+    "size": 46,
+    "enter": "pop",
+    "rotate": -2,
+    "layer": 4
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0057:So",
+   "props": {
+    "x": 540,
+    "y": 380,
+    "w": 940,
+    "text": "Tonight,",
+    "size": 130,
+    "enter": "left",
+    "rotate": -2,
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0059:look",
+   "props": {
+    "x": 540,
+    "y": 610,
+    "w": 1040,
+    "text": "look *up.*",
+    "size": 218,
+    "enter": "pop",
+    "layer": 5
+   }
+  }
+ ],
+ "music": [
+  {
+   "type": "sfx",
+   "at": "w0045:spotted",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -11,
+    "delay": -0.08
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0045:spotted",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -11,
+    "delay": 0.05
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0045:spotted",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -11,
+    "delay": 0.18
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0045:spotted",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -11,
+    "delay": 0.31
+   }
+  },
+  {
+   "type": "music",
+   "at": "w0001:This",
+   "props": {
+    "file": "sound/drift.wav",
+    "gain": -9
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0001:This",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0011:You",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0019:Its",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0031:And",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0042:In",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0050:All",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0057:So",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.2
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0007:lasts",
+   "props": {
+    "file": "sound/thud.wav",
+    "gain": -8,
+    "delay": 0
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0026:wider",
+   "props": {
+    "file": "sound/thud.wav",
+    "gain": -8,
+    "delay": 0
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0037:more",
+   "props": {
+    "file": "sound/thud.wav",
+    "gain": -8,
+    "delay": 0
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0059:look",
+   "props": {
+    "file": "sound/thud.wav",
+    "gain": -8,
+    "delay": 0
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": -0.1
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": -0.010000000000000009
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.07999999999999999
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.17
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.26
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.35
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.44000000000000006
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.53
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.62
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.71
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0015:11",
+   "props": {
+    "file": "sound/pop.wav",
+    "gain": -17,
+    "delay": 0.7999999999999999
+   }
+  }
+ ]
+}

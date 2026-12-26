@@ -1,0 +1,188 @@
+{
+ "broll": [
+  {
+   "type": "image",
+   "at": "w0003:think",
+   "until": "w0015:The",
+   "props": {
+    "file": "demo/wave.png",
+    "x": 540,
+    "y": 1640,
+    "w": 1180,
+    "ratio": 0.42,
+    "rotate": -3,
+    "enter": "rise",
+    "layer": 2
+   }
+  },
+  {
+   "type": "clip",
+   "at": "w0019:cut",
+   "until": "w0027:First,",
+   "props": {
+    "file": "demo/waveform.mp4",
+    "x": 540,
+    "y": 960,
+    "w": 1080,
+    "shape": "full",
+    "layer": 1
+   }
+  }
+ ],
+ "graphics": [
+  {
+   "type": "title",
+   "at": "w0003:think",
+   "until": "w0015:The",
+   "props": {
+    "x": 540,
+    "y": 345,
+    "w": 940,
+    "text": "*Hours* of editing?",
+    "size": 92,
+    "enter": "drop",
+    "rotate": -2,
+    "layer": 5
+   }
+  },
+  {
+   "type": "speaker",
+   "at": "w0019:cut",
+   "until": "w0027:First,",
+   "props": {
+    "layout": "corner",
+    "focusY": 0.38,
+    "zoom": 1.7
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0021:silence",
+   "until": "w0027:First,",
+   "props": {
+    "x": 370,
+    "y": 390,
+    "w": 560,
+    "text": "Cut the *silence*",
+    "size": 100,
+    "enter": "left",
+    "layer": 5
+   }
+  },
+  {
+   "type": "speaker",
+   "at": "w0027:First,",
+   "until": "w0041:I",
+   "props": {
+    "layout": "card",
+    "focusY": 0.42
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0028:remove",
+   "until": "w0032:Then",
+   "props": {
+    "x": 540,
+    "y": 350,
+    "w": 900,
+    "text": "1. Remove pauses",
+    "size": 64,
+    "enter": "pop",
+    "rotate": -2,
+    "layer": 5
+   }
+  },
+  {
+   "type": "label",
+   "at": "w0033:add",
+   "until": "w0041:I",
+   "props": {
+    "x": 540,
+    "y": 350,
+    "w": 900,
+    "text": "2. Add captions",
+    "size": 64,
+    "enter": "pop",
+    "rotate": 2,
+    "layer": 5
+   }
+  },
+  {
+   "type": "count",
+   "at": "w0053:up",
+   "until": "w0056:Try",
+   "props": {
+    "x": 540,
+    "y": 345,
+    "w": 900,
+    "from": 0,
+    "to": 30,
+    "prefix": "+",
+    "suffix": "%",
+    "size": 130,
+    "enter": "pop",
+    "seconds": 0.6,
+    "layer": 5
+   }
+  },
+  {
+   "type": "title",
+   "at": "w0056:Try",
+   "props": {
+    "x": 540,
+    "y": 345,
+    "w": 940,
+    "text": "Your *next* reel",
+    "size": 100,
+    "enter": "drop",
+    "layer": 5
+   }
+  }
+ ],
+ "music": [
+  {
+   "type": "music",
+   "at": "w0001:Most",
+   "props": {
+    "file": "sound/drift.wav",
+    "gain": -10
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0003:think",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.15
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0019:cut",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.15
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0027:First,",
+   "props": {
+    "file": "sound/swish.wav",
+    "gain": -9,
+    "delay": -0.15
+   }
+  },
+  {
+   "type": "sfx",
+   "at": "w0053:up",
+   "props": {
+    "file": "sound/thud.wav",
+    "gain": -8
+   }
+  }
+ ]
+}

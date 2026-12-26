@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tapehands studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b433c'/%3E%3Cpath d='M4 20 26 8l2 5L6 25z' fill='%23f2cf63'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<header>
+  <h1>Tapehands</h1>
+  <label class="pick"><span class="quiet">Project</span><select id="project"></select></label>
+  <p id="state" role="status"></p>
+  <div class="actions">
+    <button id="replay" class="main"><span id="replay-text">Replay the edit</span> <kbd>Space</kbd></button>
+    <button id="stop" hidden>Back to now</button>
+    <button id="full">Full screen <kbd>F</kbd></button>
+  </div>
+</header>
+<main>
+  <section id="workers" aria-labelledby="h-workers"><h2 id="h-workers">Workers</h2><ol></ol></section>
+  <section id="preview" aria-label="Preview">
+    <div class="tabs" role="group" aria-label="What to preview">
+      <button data-mode="finished" aria-pressed="false">Finished video</button>
+      <button data-mode="quick" aria-pressed="false">Quick preview</button>
+    </div>
+    <div id="screen">
+      <video id="video" playsinline preload="metadata"></video>
+      <p id="caption" hidden></p>
+      <p id="blank" hidden></p>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
+    </div>
+    <p id="note" class="quiet"></p>
+  </section>
+  <section id="side">
+    <div class="tabs" role="tablist" aria-label="Details">
+      <button role="tab" id="tab-log" aria-controls="log" aria-selected="true">Action log</button>
+      <button role="tab" id="tab-assets" aria-controls="assets" aria-selected="false" tabindex="-1">Assets</button>
+    </div>
+    <ol id="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0"></ol>
+    <ul id="assets" role="tabpanel" aria-labelledby="tab-assets" tabindex="0" hidden></ul>
+  </section>
+</main>
+<section id="bench" aria-labelledby="h-bench">
+  <div class="bench-head">
+    <h2 id="h-bench">Timeline</h2>
+    <p id="detail" class="quiet">Click a strip to see what it is.</p>
+    <label id="scrub" hidden><span id="scrub-text"></span><input id="scrub-input" type="range" min="0" value="0" aria-label="Replay position"></label>
+    <output id="clock"></output>
+  </div>
+  <div id="lanes">
+    <div id="names" aria-hidden="true"></div>
+    <div id="track" role="slider" tabindex="0" aria-label="Position in the original clip" aria-valuemin="0"><div id="ruler"></div><div id="rows"></div><div id="playhead"></div></div>
+  </div>
+</section>
+<div id="hands" aria-hidden="true"></div>
+<script type="module" src="/studio.js"></script>
+</body>
+</html>

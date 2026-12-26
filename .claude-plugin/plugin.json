@@ -1,0 +1,8 @@
+{
+  "name": "tapehands",
+  "displayName": "Tapehands",
+  "version": "0.1.0",
+  "description": "Turns a raw talking-head clip into an edited vertical reel, entirely on your computer.",
+  "author": { "name": "Tapehands" },
+  "keywords": ["video", "captions", "reels", "whisper", "ffmpeg", "hyperframes"]
+}

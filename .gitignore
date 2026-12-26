@@ -1,0 +1,14 @@
+.tools/
+node_modules/
+projects/
+samples/*
+!samples/jupiter.*
+!samples/README.md
+*.log
+assets/jupiter/*
+!assets/jupiter/SOURCES.md
+assets/sound/*.wav
+samples/jupiter.wav
+assets/demo/*
+!assets/demo/SOURCES.md
+!samples/speaker.plan.json
