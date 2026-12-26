@@ -1,4 +1,5 @@
 import { actor, advance, describe, isolate, NAMES, schedule, stateAfter, WORKERS } from "/replay.js";
+import { editing } from "/editing.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -6,6 +7,7 @@ const colour = (w) => `var(--${w ?? "render"})`;
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+let zoom = 1;
 let notice = ""; // a short message that keeps the status line for a moment
 let P = null; // the project as it is now
 let events = [];
@@ -14,6 +16,14 @@ let live = null;
 let assetList = [];
 let mode = "finished";
 let playing = null; // the replay: { plan, at, index, running, last, before }
+
+let quietly;
+function say(text, ms = 6000) {
+  notice = text;
+  $("#state").textContent = text;
+  clearTimeout(quietly);
+  quietly = setTimeout(() => { notice = ""; drawState(); }, ms);
+}
 
 /* ---------- workers ---------- */
 
@@ -42,6 +52,8 @@ function drawWorkers() {
     c.li.className = `worker ${status}${status === "running" && s.progress === null ? " unknown" : ""}`;
     c.status.textContent = status === "running" && !playing && s.since ? `${Math.max(0, Math.round((Date.now() - new Date(s.since)) / 1000))} s` : TEXT[status];
     c.note.textContent = isolate(s.note) || (status === "ready" && items ? `${items} item${items === 1 ? "" : "s"}` : "Nothing yet");
+    const away = playing ? 0 : P?.hidden.filter((h) => h.worker === w).length;
+    if (away) c.note.textContent = `${items} placed, ${away} hidden with cut words`;
     c.note.title = c.note.textContent;
     c.li.style.setProperty("--p", status === "running" && s.progress && P ? s.progress / P.duration : 0);
   }
@@ -81,7 +93,7 @@ function label(w, i) {
   if (w === "checker") return `${NAMES[p.worker] ?? p.worker}: ${p.problem}`;
   if (w === "voice") return `Cleaned voice, ${p.lufs} LUFS`;
   if (w === "colour") return `One grade: gamma ${p.gamma}, contrast ${p.contrast}, saturation ${p.saturation}`;
-  if (w === "cutter") return `Cut: ${String(p.reason).replaceAll("-", " ")}, ${(i.end - i.start).toFixed(1)} s`;
+  if (w === "cutter") return `${p.by === "user" ? "Your cut" : `Cut: ${String(p.reason).replaceAll("-", " ")}`}, ${(i.end - i.start).toFixed(1)} s`;
   if (i.type === "speaker") return `Speaker: ${{ full: "full frame", card: "torn print", corner: "circle" }[p.layout]}`;
   if (i.type === "count") return `${p.prefix}${p.from} to ${p.to}${p.suffix}`;
   return (p.text ?? p.file ?? i.type).replaceAll("*", "").replaceAll("\n", " ");
@@ -123,11 +135,12 @@ function drawTimeline() {
 let wave = null;
 function drawWave() {
   if (!wave || !P.tracks.voice.items.length) return;
-  const c = el("canvas", { width: wave.length * 2, height: 48 });
+  const x = wave.length > 3000 ? 1 : 2;
+  const c = el("canvas", { width: wave.length * x, height: 48 });
   const g = c.getContext("2d");
   g.fillStyle = "#10241f";
   const top = Math.max(0.05, ...wave);
-  wave.forEach((v, i) => { const h = Math.max(1, (v / top) * 38); g.fillRect(i * 2, 24 - h / 2, 1.3, h); });
+  wave.forEach((v, i) => { const h = Math.max(1, (v / top) * 38); g.fillRect(i * x, 24 - h / 2, x === 1 ? 1 : 1.3, h); });
   lanes.voice.strips[0]?.node.replaceChildren(c);
 }
 
@@ -186,7 +199,7 @@ function send(w, stops, rest = 900) {
   }
   h.timers.push(setTimeout(() => park(w), at + rest));
 }
-const inLane = (w, t) => { const r = lanes[w].lane.getBoundingClientRect(); return { x: r.left + (t / P.duration) * r.width, y: r.top + r.height * 0.55 }; };
+const inLane = (w, t) => { const r = lanes[w].lane.getBoundingClientRect(), v = $("#scroller").getBoundingClientRect(); return { x: Math.min(v.right, Math.max(v.left, r.left + (t / P.duration) * r.width)), y: r.top + r.height * 0.55 }; };
 const onCard = (w) => { const r = cards[w].li.getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.5 }; };
 
 /** Act one event out. */
@@ -197,7 +210,7 @@ function act(e, show) {
   if (w === "render") return;
   switch (e.action) {
     case "start": send(w, [{ ...onCard(w), ms: go }]); break;
-    case "transcribe": case "cut": send(w, [{ ...inLane(w, d.start ?? 0), ms: go }, { ...inLane(w, d.end ?? 0), ms: work, sweep: true }]); break;
+    case "transcribe": case "cut": case "hand-edit": send(w, [{ ...inLane(w, d.start ?? 0), ms: go }, { ...inLane(w, d.end ?? 0), ms: work, sweep: true }]); break;
     case "write-track": {
       const list = lanes[w].strips;
       if (!list.length) { send(w, [{ ...inLane(w, 0), ms: go }]); break; }
@@ -272,16 +285,17 @@ function drawAssets() {
   if (!assetList.length) $("#assets").append(el("li", { className: "empty quiet", textContent: "Put images, clips and music in the assets folder. They will show up here." }));
 }
 
+const TABS = ["text", "log", "assets"];
 function tab(name) {
-  for (const t of ["log", "assets"]) {
+  for (const t of TABS) {
     $(`#tab-${t}`).setAttribute("aria-selected", t === name);
     $(`#tab-${t}`).tabIndex = t === name ? 0 : -1;
     $(`#${t}`).hidden = t !== name;
   }
 }
-for (const t of ["log", "assets"]) {
+for (const t of TABS) {
   $(`#tab-${t}`).onclick = () => tab(t);
-  $(`#tab-${t}`).onkeydown = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = t === "log" ? "assets" : "log"; tab(o); $(`#tab-${o}`).focus(); } };
+  $(`#tab-${t}`).onkeydown = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = TABS[(TABS.indexOf(t) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]; tab(o); $(`#tab-${o}`).focus(); } };
 }
 
 /* ---------- preview ---------- */
@@ -338,6 +352,9 @@ function drawFrame() {
     const c = P.tracks.cutter.items.find((c) => t >= c.start && t < c.end - 0.03);
     if (c) { if (c.end >= P.duration - 0.1) video.pause(); else video.currentTime = c.end; }
   }
+  $("#playhead").hidden = mode === "finished" && !P.video?.current; // an older video does not match these cuts
+  if (zoom > 1 && !video.paused) { const s = $("#scroller"), x = (t / P.duration) * s.scrollWidth; if (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth) s.scrollLeft = x - s.clientWidth * 0.15; }
+  if (!playing) hand.follow(t);
   $("#playhead").style.left = `${(t / P.duration) * 100}%`;
   $("#track").setAttribute("aria-valuenow", t.toFixed(1));
   $("#track").setAttribute("aria-valuetext", clock(t));
@@ -394,7 +411,9 @@ function enterReplay() {
   state = stateAfter(events, 0);
   $("#scrub").hidden = $("#stop").hidden = false;
   $("#scrub-input").max = events.length;
-  $("#detail").hidden = true;
+  $("#detail").hidden = $("#cut-tools").hidden = $("#edit-tools").hidden = true;
+  hand.chooseNone();
+  tab("log");
   parkAll(300);
   video.muted = true;
   setMode("quick", false);
@@ -409,7 +428,7 @@ function leaveReplay(playOn = false) {
   playing = null;
   state = stateAfter(events, events.length);
   $("#scrub").hidden = $("#stop").hidden = true;
-  $("#detail").hidden = false;
+  $("#detail").hidden = $("#cut-tools").hidden = $("#edit-tools").hidden = false;
   $("#replay-text").textContent = "Replay the edit";
   if (!playOn) {
     video.pause();
@@ -450,15 +469,49 @@ $("#log").onclick = (e) => { const li = e.target.closest("[data-i]"); if (li) ju
 const at = (e) => { const r = $("#rows").getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * P.duration; };
 $("#track").onpointerdown = (e) => {
   if (!P || e.button) return;
-  $("#track").setPointerCapture(e.pointerId);
+  hand.chooseNone();
   document.querySelector(".strip.picked")?.classList.remove("picked");
   const strip = e.target.closest(".strip");
+  if (!playing && e.target.closest(".lane") === lanes.cutter.lane) {
+    seek(at(e));
+    const cut = lanes.cutter.strips.find((s) => s.node === strip)?.item;
+    if (cut) hand.chooseCut(cut); else hand.begin(e);
+    return;
+  }
+  $("#track").setPointerCapture(e.pointerId);
   strip?.classList.add("picked");
   $("#detail").textContent = strip?.dataset.what ?? "Click a strip to see what it is.";
   $("#detail").title = $("#detail").textContent;
   seek(at(e));
 };
 $("#track").onpointermove = (e) => { if (P && e.buttons & 1 && $("#track").hasPointerCapture(e.pointerId)) seek(at(e)); };
+$("#track").ondblclick = (e) => { const cut = lanes.cutter.strips.find((s) => s.node === e.target.closest(".strip"))?.item; if (cut) setZoom(P.duration / (cut.end - cut.start + 5), (cut.start + cut.end) / 2); };
+
+/** Zoom the timeline and keep one moment where it is. */
+function setZoom(to, t = sourceTime()) {
+  if (!P) return;
+  const s = $("#scroller"), x = (t / P.duration) * s.scrollWidth - s.scrollLeft;
+  const inView = x >= 0 && x <= s.clientWidth ? x : s.clientWidth / 2;
+  zoom = Math.min(Math.max(1, P.duration / 3), Math.max(1, to));
+  $("#track").style.width = `${zoom * 100}%`;
+  $("#zoom-out").disabled = zoom === 1;
+  drawTimeline();
+  hand.draw();
+  s.scrollLeft = (t / P.duration) * s.scrollWidth - inView;
+}
+$("#zoom-in").onclick = () => setZoom(zoom * 1.8);
+$("#zoom-out").onclick = () => setZoom(zoom / 1.8 < 1.1 ? 1 : zoom / 1.8);
+$("#scroller").addEventListener("wheel", (e) => { if (!e.ctrlKey || !P || hand.busy()) return; e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY / 300), at(e)); }, { passive: false });
+
+const hand = editing({
+  $, el, clock, isolate, say, apply: applyProject,
+  project: () => P,
+  leaveReplay: () => { if (playing) leaveReplay(); },
+  seek: (t, exact) => { if (exact && mode !== "quick") setMode("quick"); if (!(exact && video.seeking)) seek(t); },
+  playFrom: (t) => { setMode("quick"); video.muted = false; if (video.readyState) video.currentTime = t; else wanted = t; video.play().catch(() => {}); },
+  cutLane: () => lanes.cutter.lane, rows: $("#rows"),
+});
+
 $("#track").onkeydown = (e) => {
   const by = { ArrowLeft: -1, ArrowRight: 1, PageDown: -5, PageUp: 5, Home: -1e6, End: 1e6 }[e.key];
   if (!by || !P) return;
@@ -471,7 +524,7 @@ $("#track").onkeydown = (e) => {
 /* ---------- keys and full screen ---------- */
 
 const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())
-  .catch(() => { notice = "Full screen is blocked here. Open this address in your own browser."; $("#state").textContent = notice; setTimeout(() => { notice = ""; }, 6000); });
+  .catch(() => say("Full screen is blocked here. Open this address in your own browser."));
 $("#full").onclick = full;
 document.addEventListener("fullscreenchange", () => { $("#full").firstChild.textContent = document.fullscreenElement ? "Leave full screen " : "Full screen "; });
 let byMouse = false;
@@ -480,8 +533,8 @@ document.addEventListener("pointerdown", () => (byMouse = true), true);
 document.addEventListener("click", (e) => { if (byMouse) e.target.closest("button")?.blur(); byMouse = false; });
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "f" || e.key === "F") { if (!e.target.closest("select")) { e.preventDefault(); full(); } }
-  else if (e.key === " " && !e.target.closest("button,select")) { e.preventDefault(); if (!e.repeat) toggleReplay(); }
+  if (e.key === "f" || e.key === "F") { if (!e.target.closest("select,input:not([type=range])")) { e.preventDefault(); full(); } }
+  else if (e.key === " " && !e.target.closest("button,select,input:not([type=range])")) { e.preventDefault(); if (!e.repeat) toggleReplay(); }
   else if (e.key === "Escape" && playing && !document.fullscreenElement) leaveReplay();
 });
 
@@ -490,17 +543,28 @@ document.addEventListener("keydown", (e) => {
 function drawState() {
   if (!P || playing || notice) return;
   const busy = Object.entries(cards).filter(([, c]) => c.li.classList.contains("running")).map(([w]) => NAMES[w]);
-  const old = WORKERS.filter((w) => P.tracks[w].status === "stale").map((w) => NAMES[w]);
-  $("#state").textContent = busy.length ? `${busy.join(", ")} working now`
+  const old = WORKERS.filter((w) => w !== "checker" && P.tracks[w].status === "stale").map((w) => NAMES[w]);
+  $("#state").textContent = !P.tracks.words.items.length && !busy.length ? "Not started" : busy.length ? `${busy.join(", ")} working now`
     : old.length ? `Out of date: ${old.join(", ")}`
     : !P.video ? "Not rendered yet"
-    : P.video.current ? `Finished, ${clock(P.output.duration)} from ${clock(P.duration)} of footage` : "Edited since the last render";
+    : P.video.current ? `Finished, ${clock(P.output.duration)} from ${clock(P.duration)} of footage` : "Edited since the last render. Render again to see it finished";
+}
+
+function applyProject(next) {
+  const first = !P, edited = P && P.version !== next.version;
+  P = next;
+  drawTimeline();
+  if (first) setMode(P.video && (P.video.current || P.source.faceless) ? "finished" : "quick", false);
+  else if (!playing) setMode(edited && !P.video?.current ? "quick" : mode);
+  hand.draw();
+  drawWorkers();
+  drawState();
 }
 
 function connect(name) {
   live?.close();
   if (playing) leaveReplay();
-  P = null; wave = null; events = []; state = stateAfter([], 0);
+  P = null; wave = null; zoom = 1; $("#track").style.width = ""; hand.clear(); events = []; state = stateAfter([], 0);
   video.pause(); video.removeAttribute("src"); delete video.dataset.src; video.load();
   $("#state").textContent = "Opening";
   live = new EventSource(`/api/project/${encodeURIComponent(name)}/live`);
@@ -508,17 +572,16 @@ function connect(name) {
   let voice = null;
   live.addEventListener("project", (m) => {
     const first = !P;
-    P = JSON.parse(m.data);
-    drawTimeline();
+    const next = JSON.parse(m.data);
+    // Our own change is already here, and must not interrupt a drag or typing.
+    if (P?.version === next.version && hand.busy()) return;
+    applyProject(next);
     drawAssets();
-    if (first) { setMode("finished", false); requestAnimationFrame(() => parkAll(0)); }
-    else if (!playing) setMode(mode);
+    if (first) requestAnimationFrame(() => parkAll(0));
     if (P.tracks.voice.updatedAt !== voice || first) {
       voice = P.tracks.voice.updatedAt;
       fetch(`/api/project/${encodeURIComponent(name)}/wave`).then((r) => (r.ok ? r.json() : null)).then((w) => { if (live === mine && w) { wave = w; drawWave(); } }).catch(() => {});
     }
-    drawWorkers();
-    drawState();
   });
   live.addEventListener("history", (m) => {
     if (playing) leaveReplay();
@@ -536,7 +599,7 @@ function connect(name) {
     while (box.children.length > KEEP) box.firstChild.remove();
     // New work waits its turn while a replay is on.
     if (playing) { playing.plan = schedule(events); playing.at = playing.plan.steps[playing.index]?.at ?? playing.at; $("#scrub-input").max = events.length; return; }
-    fresh.forEach((e, i) => { advance(state, e); setTimeout(() => { if (live === mine && !playing) act(e, 900); }, Math.min(i * 140, 1500)); });
+    fresh.forEach((e, i) => { advance(state, e); setTimeout(() => { if (live === mine && !playing && !hand.mine()) act(e, 900); }, Math.min(i * 140, 1500)); });
     if (low) box.scrollTop = box.scrollHeight;
     drawWorkers();
     drawState();
@@ -547,7 +610,7 @@ function connect(name) {
 
 setInterval(() => { if (P && !playing) { drawWorkers(); drawState(); } }, 1000);
 let sized;
-addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (P) drawTimeline(); parkAll(0); }, 120); });
+addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (P) { drawTimeline(); hand.draw(); } parkAll(0); }, 120); });
 $("#workers ol").addEventListener("scroll", () => parkAll(0));
 addEventListener("scroll", () => parkAll(0), { passive: true });
 

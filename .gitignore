@@ -1,5 +1,5 @@
 .tools/
-node_modules/
+node_modules
 projects/
 samples/*
 !samples/jupiter.*
@@ -12,3 +12,4 @@ samples/jupiter.wav
 assets/demo/*
 !assets/demo/SOURCES.md
 !samples/speaker.plan.json
+.env

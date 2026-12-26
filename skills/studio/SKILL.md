@@ -1,6 +1,6 @@
 ---
 name: studio
-description: Open the Tapehands studio, a local web page that shows the workers live and replays the edit.
+description: Open the Tapehands studio, a local web page to watch the workers, correct cuts and words by hand, and replay the edit.
 argument-hint: "[project]"
 disable-model-invocation: true
 ---
@@ -15,4 +15,4 @@ From the user's project folder:
 
 2. Read its first line for the address. If it says the port is in use, the studio is probably open already: give the user http://127.0.0.1:4848/ and only start another with `--port 4849` if that page is not theirs.
 
-Tell the user the address, and that Space replays the edit and F is full screen. The page only shows the work; it changes nothing. Changes go through `/tapehands:redo`, and appear on the page as they happen. Stop the background command when the user is done.
+Tell the user the address, and that Space replays the edit and F is full screen. They can also correct the edit there: cut, restore or respell words in the Words tab, and drag cuts on the Cutter row, with undo. Those changes are saved at once but need a new render, so offer `/tapehands:render` when they are done. Everything else goes through `/tapehands:redo`, and appears on the page as it happens. Stop the background command when the user is done.

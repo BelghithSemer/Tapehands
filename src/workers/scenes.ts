@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { ASSETS, hasLicence } from "../assets.ts";
-import { sourceToOutput } from "../timemap.ts";
+import { mapRange, sourceToOutput } from "../timemap.ts";
 import { BrollItem, GraphicItem, MusicItem, timeMapOf, type Timeline } from "../timeline.ts";
 
 /**
@@ -41,18 +41,31 @@ export function renameWord(t: Timeline, id: string, text: string): void {
 
 const SCHEMAS = { broll: BrollItem, graphics: GraphicItem, music: MusicItem };
 
-export function resolvePlan<W extends keyof typeof SCHEMAS>(worker: W, t: Timeline, plan: unknown): z.infer<(typeof SCHEMAS)[W]>[] {
+/**
+ * With `follow`, an item whose word was cut later moves to the next word still in
+ * the edit, or is left out if that is past its own end. It returns when the word does.
+ * Without it, a plan that names a cut word is refused.
+ */
+export function resolvePlan<W extends keyof typeof SCHEMAS>(worker: W, t: Timeline, plan: unknown, follow = false): z.infer<(typeof SCHEMAS)[W]>[] {
   const map = timeMapOf(t);
   if (worker !== "music" && Array.isArray(plan) && plan.length && t.template !== "paper") throw new Error(`${worker} needs the paper template. Run "template <project> paper".`);
   const find = (ref: string) => {
     const id = ref.slice(0, ref.indexOf(":"));
     const w = t.tracks.words.items.find((x) => x.id === id);
     if (!w || w.props.text !== ref.slice(id.length + 1)) throw new Error(`${worker}: "${ref}" does not match the transcript (${w ? `${id} is "${w.props.text}"` : "no such word"})`);
-    if (sourceToOutput(map, w.start) === null) throw new Error(`${worker}: "${ref}" was cut from the edit`);
-    return w.start;
+    return w;
   };
-  return Plan.parse(plan).map((p, i) => {
-    const item = SCHEMAS[worker].parse({ id: `${worker}${String(i + 1).padStart(3, "0")}`, type: p.type, start: find(p.at), end: p.until ? find(p.until) : t.duration, props: p.props });
+  const kept = (w: { start: number; end: number }) => sourceToOutput(map, w.start) !== null && mapRange(map, w).length > 0;
+  return Plan.parse(plan).flatMap((p, i) => {
+    let from = find(p.at);
+    const until = p.until ? find(p.until) : null;
+    for (const [ref, w] of [[p.at, from], [p.until, until]] as const) if (w && !follow && !kept(w)) throw new Error(`${worker}: "${ref}" was cut from the edit`);
+    if (!kept(from)) {
+      const next = t.tracks.words.items.find((w) => w.start > from.start && kept(w));
+      if (!next || p.type === "sfx" || (until && next.start >= until.start)) return [];
+      from = next;
+    }
+    const item = SCHEMAS[worker].parse({ id: `${worker}${String(i + 1).padStart(3, "0")}`, type: p.type, start: from.start, end: until ? until.start : t.duration, props: p.props });
     const file = (item.props as { file?: string }).file;
     if (file && !fs.existsSync(path.join(ASSETS, file))) throw new Error(`${worker}: ${file} is not in ${ASSETS}`);
     if (file && worker === "music" && !hasLicence(file)) throw new Error(`music: ${file} has no licence note. Name it in a SOURCES.md beside it, saying where it came from.`);

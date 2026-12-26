@@ -19,10 +19,12 @@ Current values are under `tracks.<worker>.params` in `projects/<name>/timeline.j
 | colour | `exposure`, `warmth` (0), `contrast` (0.3), each -2 to 2, and `saturation` (1.06, 0 to 2). One grade for the whole clip |
 | captions | `size` in px (78, or 88 with the plain template), `bottom` in px from the top (1220, at most 1248), `accent`; with the plain template also `color`, `maxWords` 2 to 4 (3), `maxChars` (20), `keys` to choose highlights ({"w0012":true}) |
 
+Cutter `edits` and words `fixes` hold what the user changed by hand in the studio. They are reapplied on every run. Leave them alone unless the user asks to drop them.
+
 "Bigger" or "smaller" with no number means about 20%.
 
 For "checker", or to check again, follow [checking.md](../edit/checking.md).
 
-For broll, graphics or music, edit `projects/<name>/plan.json` (see [scenes.md](../edit/scenes.md)) and run `T plan <name> projects/<name>/plan.json`. If that file is missing, rebuild it from `tracks.<worker>.params.plan`. To switch looks, run `T template <name> paper` or `plain`; plain needs empty broll and graphics lists.
+For broll, graphics or music, edit `projects/<name>/plan.json` (see [scenes.md](../edit/scenes.md)) and run `T plan <name> projects/<name>/plan.json`. If that file is missing, rebuild it from `tracks.<worker>.params.plan`. A plan that names a cut word is refused: anchor that item to a word still in the edit, or leave it out and say so. To switch looks, run `T template <name> paper` or `plain`; plain needs empty broll and graphics lists.
 
 Then run `T refresh <name>` and `T render <name>` (in the background), then `T check <name> --restart` and look at its frames. Fix only what the change broke, and report what changed.

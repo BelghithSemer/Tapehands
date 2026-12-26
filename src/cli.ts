@@ -9,13 +9,10 @@ import { startStudio } from "./studio.ts";
 import { newTimeline, readTimeline, refreshStatus, timelinePath, WORKERS, writeTimeline, writeTrack, type Finding, type Timeline, type Worker } from "./timeline.ts";
 import { probe, run, tools } from "./tools.ts";
 import { verify } from "./verify.ts";
-import { captions } from "./workers/captions.ts";
 import { addSeen, check, logFindings, ROUNDS, Seen, settingsFrom } from "./workers/checker.ts";
-import { colour } from "./workers/colour.ts";
-import { cutter, Takes } from "./workers/cutter.ts";
-import { Plan, renameWord, resolvePlan } from "./workers/scenes.ts";
-import { voice } from "./workers/voice.ts";
-import { words } from "./workers/words.ts";
+import { Takes } from "./workers/cutter.ts";
+import { Plan } from "./workers/scenes.ts";
+import { refresh, respell, work, type Fixes } from "./work.ts";
 
 const HELP = `Tapehands
 
@@ -37,14 +34,13 @@ const HELP = `Tapehands
   fix <project>                    send the fixes to the workers, render, check again (2 rounds at most)
   verify <project>                 measure the finished file
   studio [project] [--port n] [--open]
-                                   watch and replay the work in a local web page
+                                   watch, replay and correct the work in a local web page
   status <project>
   doctor                           check the tools
 
 Projects live in ./projects (or set TAPEHANDS_PROJECTS).`;
 
 const PROJECTS = path.resolve(process.env.TAPEHANDS_PROJECTS ?? "projects");
-const READY: Worker[] = ["words", "voice", "colour", "cutter", "captions"];
 
 function projectDir(name: string | undefined): string {
   if (!name) throw new Error("which project?");
@@ -75,40 +71,6 @@ async function create(video: string, name: string | undefined, language: string 
   writeTimeline(dir, newTimeline(slug, { path: source, width: p.width, height: p.height, fps: p.fps, hdr: p.hdr, faceless: p.faceless, bytes, focus: { x: 0.5, y: 0.5 } }, p.duration, language ? { words: { language } } : {}));
   logEvent(dir, "project", "create", "timeline.json", { source });
   return dir;
-}
-
-async function work(dir: string, worker: Worker, set: Record<string, unknown> = {}): Promise<void> {
-  const t = readTimeline(dir);
-  const params = { ...t.tracks[worker].params, ...set };
-  for (const [k, v] of Object.entries(params)) if (v === null) delete params[k];
-  const began = Date.now();
-  logEvent(dir, worker, "start", `tracks.${worker}`, set);
-  try {
-    if (worker === "words") await writeTrack(dir, "words", t, await words(dir, t, params), params);
-    else if (worker === "voice") await writeTrack(dir, "voice", t, await voice(dir, t, params), params);
-    else if (worker === "cutter") await writeTrack(dir, "cutter", t, await cutter(dir, t, params), params);
-    else if (worker === "captions") await writeTrack(dir, "captions", t, captions(t, params), params);
-    else if (worker === "colour") await writeTrack(dir, "colour", t, await colour(t, params), params);
-    else if (worker === "broll") await writeTrack(dir, "broll", t, resolvePlan("broll", t, params.plan ?? []), params);
-    else if (worker === "graphics") await writeTrack(dir, "graphics", t, resolvePlan("graphics", t, params.plan ?? []), params);
-    else if (worker === "music") await writeTrack(dir, "music", t, resolvePlan("music", t, params.plan ?? []), params);
-    else throw new Error(`${worker} arrives in a later phase`);
-  } catch (e) {
-    logEvent(dir, worker, "error", `tracks.${worker}`, { message: (e as Error).message });
-    throw e;
-  }
-  console.log(`${worker.padEnd(9)} done in ${((Date.now() - began) / 1000).toFixed(1)} s`);
-}
-
-/** Run workers that are empty or stale, in order. */
-async function refresh(dir: string, upTo: Worker[] = READY): Promise<void> {
-  const due = (w: Worker) => upTo.includes(w) && readTimeline(dir).tracks[w].status !== "ready";
-  // Words, voice and colour read only the source, so they can share the wait.
-  const first = await Promise.allSettled((["words", "voice", "colour"] as const).filter(due).map((w) => work(dir, w)));
-  for (const r of first) if (r.status === "rejected") throw r.reason;
-  for (const w of ["cutter", "captions"] as const) if (due(w)) await work(dir, w);
-  // Planned layers keep their plan, so they only need placing again when something moved.
-  for (const w of ["broll", "graphics", "music"] as const) if (upTo === READY && readTimeline(dir).tracks[w].status === "stale") await work(dir, w);
 }
 
 function transcript(t: Timeline): string {
@@ -162,7 +124,7 @@ async function fix(dir: string, quality: string | undefined): Promise<void> {
     // Worked out again here, because a corrected word also changes the plans that quote it.
     const set = settingsFrom(readTimeline(dir), open.filter((f) => f.props.worker === w)).get(w);
     if (!set) throw new Error(`a finding for ${w} carries a fix that belongs to another worker`);
-    if (w === "words" && Object.keys(set).join() === "fixes") await respell(dir, set.fixes as Fixes);
+    if (w === "words" && Object.keys(set).join() === "fixes") await respell(dir, () => set.fixes as Fixes);
     else await work(dir, w, set);
   }
   await refresh(dir);
@@ -173,23 +135,6 @@ async function fix(dir: string, quality: string | undefined): Promise<void> {
   if (changes.has("cutter")) fs.writeFileSync(path.join(dir, "takes.json"), JSON.stringify(now.tracks.cutter.params.takes ?? [], null, 1) + "\n");
   console.log(`rendered  ${await render(dir, { quality })}`);
   await inspect(dir, round + 1);
-}
-
-type Fixes = Record<string, { was: string; text: string }>;
-/** Correct words without listening again. */
-async function respell(dir: string, fixes: Fixes): Promise<void> {
-  const t = readTimeline(dir);
-  const planFile = path.join(dir, "plan.json");
-  let plan = fs.existsSync(planFile) ? fs.readFileSync(planFile, "utf8") : null;
-  for (const [id, f] of Object.entries(fixes)) {
-    const old = t.tracks.words.items.find((w) => w.id === id)?.props.text;
-    if (plan && old) plan = plan.replaceAll(JSON.stringify(`${id}:${old}`), JSON.stringify(`${id}:${f.text}`));
-    renameWord(t, id, f.text);
-  }
-  writeTimeline(dir, t);
-  if (plan) fs.writeFileSync(planFile, plan);
-  const items = t.tracks.words.items.map((w) => (fixes[w.id] ? { ...w, props: { ...w.props, text: fixes[w.id]!.text } } : w));
-  await writeTrack(dir, "words", t, items, { ...t.tracks.words.params, fixes });
 }
 
 function settings(list: string[]): Record<string, unknown> {
@@ -248,7 +193,7 @@ async function main(): Promise<void> {
       if (!b) throw new Error("plan needs a JSON file");
       const dir = projectDir(a);
       const plan = z.strictObject({ broll: Plan.optional(), graphics: Plan.optional(), music: Plan.optional() }).parse(JSON.parse(fs.readFileSync(b, "utf8")));
-      for (const w of ["broll", "graphics", "music"] as const) if (plan[w]) await work(dir, w, { plan: plan[w] });
+      for (const w of ["broll", "graphics", "music"] as const) if (plan[w]) await work(dir, w, { plan: plan[w] }, true);
       return;
     }
     case "run": {
@@ -268,7 +213,7 @@ async function main(): Promise<void> {
       const fixes = (t.tracks.words.params.fixes ?? {}) as Fixes;
       // Keep what Whisper heard, so the fix still applies if words is run again.
       const was = fixes[w.id]?.text === w.props.text ? fixes[w.id]!.was : w.props.text;
-      await respell(dir, { ...fixes, [w.id]: { was, text } });
+      await respell(dir, () => ({ ...fixes, [w.id]: { was, text } }));
       return console.log(`${w.id}: "${w.props.text}" is now "${text}". Run "refresh" then "render".`);
     }
     case "refresh": return refresh(projectDir(a));

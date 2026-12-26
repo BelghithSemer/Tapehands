@@ -35,10 +35,15 @@
   </section>
   <section id="side">
     <div class="tabs" role="tablist" aria-label="Details">
-      <button role="tab" id="tab-log" aria-controls="log" aria-selected="true">Action log</button>
+      <button role="tab" id="tab-text" aria-controls="text" aria-selected="true">Words</button>
+      <button role="tab" id="tab-log" aria-controls="log" aria-selected="false" tabindex="-1">Action log</button>
       <button role="tab" id="tab-assets" aria-controls="assets" aria-selected="false" tabindex="-1">Assets</button>
     </div>
-    <ol id="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0"></ol>
+    <div id="text" role="tabpanel" aria-labelledby="tab-text">
+      <div id="words" role="listbox" aria-multiselectable="true" aria-label="What was said" tabindex="0"></div>
+      <div id="word-bar"></div>
+    </div>
+    <ol id="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden></ol>
     <ul id="assets" role="tabpanel" aria-labelledby="tab-assets" tabindex="0" hidden></ul>
   </section>
 </main>
@@ -46,12 +51,17 @@
   <div class="bench-head">
     <h2 id="h-bench">Timeline</h2>
     <p id="detail" class="quiet">Click a strip to see what it is.</p>
+    <div id="cut-tools"></div>
     <label id="scrub" hidden><span id="scrub-text"></span><input id="scrub-input" type="range" min="0" value="0" aria-label="Replay position"></label>
     <output id="clock"></output>
+    <div id="edit-tools">
+      <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+      <button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl and scroll)">+</button>
+    </div>
   </div>
   <div id="lanes">
     <div id="names" aria-hidden="true"></div>
-    <div id="track" role="slider" tabindex="0" aria-label="Position in the original clip" aria-valuemin="0"><div id="ruler"></div><div id="rows"></div><div id="playhead"></div></div>
+    <div id="scroller"><div id="track" role="slider" tabindex="0" aria-label="Position in the original clip" aria-valuemin="0"><div id="ruler"></div><div id="rows"></div><div id="playhead"></div></div></div>
   </div>
 </section>
 <div id="hands" aria-hidden="true"></div>

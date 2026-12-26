@@ -23,6 +23,9 @@ export function describe(e) {
     case "warning": return `Listen to this yourself: ${d.why ?? "unsure"}`;
     case "unsure-language": return `Not sure of the language, used ${d.using}`;
     case "cut": return `Cut ${((d.end ?? 0) - (d.start ?? 0)).toFixed(1)} s of ${d.reason === "silence" ? "silence" : String(d.reason ?? "speech").replaceAll("-", " ")}`;
+    case "hand-edit": return `You ${d.label}`;
+    case "undo": return `You undid: ${d.label}`;
+    case "redo": return `You redid: ${d.label}`;
     case "write-track": return `${who} placed ${count(d.items ?? 0, "item")}`;
     case "mark-stale": return `${NAMES[lane(e.target)] ?? lane(e.target)} is now out of date`;
     case "finding": return `Found: ${d.problem ?? "a problem"}`;
@@ -36,7 +39,7 @@ export function describe(e) {
 }
 
 /** How long each action stays on show, in ms, before the whole is squeezed to fit. */
-const SHOW = { start: 380, transcribe: 900, "write-track": 850, cut: 240, "mark-stale": 160, finding: 900, "send-fix": 700, finish: 700, retry: 500, error: 700, pass: 500 };
+const SHOW = { start: 380, transcribe: 900, "write-track": 850, cut: 240, "mark-stale": 160, finding: 900, "send-fix": 700, finish: 700, retry: 500, error: 700, "hand-edit": 600, pass: 500 };
 
 /**
  * Real work takes minutes and is mostly waiting. The replay keeps the order,

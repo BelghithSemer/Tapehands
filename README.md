@@ -42,7 +42,7 @@ Tested on Windows 10. You need about 1.5 GB of free disk space, plus room for yo
 | `/tapehands:edit clip.mp4` | Full pipeline. Claude also removes false starts and repeated takes, and plans the scenes |
 | `/tapehands:redo captions bigger` | Re-run one worker with an instruction |
 | `/tapehands:render` | Export the MP4 again |
-| `/tapehands:studio` | Watch the workers live and replay the edit in your browser |
+| `/tapehands:studio` | Watch the workers live, correct cuts and words, and replay the edit in your browser |
 
 Results are in `projects/<name>/output.mp4`.
 
@@ -66,7 +66,15 @@ A page on your own computer, at http://127.0.0.1:4848/. It shows each worker's p
 - **F** is full screen.
 - **Finished video** is the last export. **Quick preview** plays the original clip with the current cuts and captions, before you render. It has no colour, pictures or music.
 
-It only reads: nothing on the page can change a project. It accepts connections from this computer only. The replay follows the real order of events, but shows each track as it is now, because older versions are not kept.
+### Correct the edit by hand
+
+- **Words tab:** click a word or drag over several, then **Cut** or **Restore**. Double-click a word to fix its spelling. Cut words are crossed out; a dotted line marks words Whisper was unsure of.
+- **Cutter row:** click a cut, then drag its edges, or move them with the arrow keys. Drag across an empty part of the row to make a new cut. **Play the join** plays across it. Zoom with + and −, or Ctrl and scroll.
+- **Undo and Redo** (Ctrl+Z, Ctrl+Y) also work after you close the page.
+
+A word is always kept or removed whole. Captions and graphics follow each change at once. A graphic whose words are cut moves to the next word or steps aside, and returns if you restore them. Your changes stay when the cutter runs again; `run <project> cutter --set edits=[]` removes them all. Render again to see them in the finished video. Your source video is never touched.
+
+The page can change cuts and spelling, and nothing else. It accepts connections from this computer only, and edits only from its own page. The replay follows the real order of events, but shows each track as it is now, because older versions are not kept.
 
 ## The Paper template
 

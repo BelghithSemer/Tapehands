@@ -4,6 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Optional: where this copy keeps its projects, assets and tools. Real environment variables win.
+const settings = path.join(ROOT, ".env");
+if (fs.existsSync(settings)) process.loadEnvFile(settings);
 export const TOOLS = process.env.TAPEHANDS_TOOLS ?? path.join(ROOT, ".tools");
 const exe = process.platform === "win32" ? ".exe" : "";
 

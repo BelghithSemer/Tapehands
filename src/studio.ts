@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { ASSETS, assets } from "./assets.ts";
+import { edit, history, Refusal, Request, versionOf } from "./edit.ts";
 import { placeCaptions } from "./compose.ts";
 import { readTimeline, timelinePath, timeMapOf } from "./timeline.ts";
 import { ffmpeg, pcm, ROOT } from "./tools.ts";
@@ -15,7 +16,7 @@ const TYPES: Record<string, string> = {
   ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".webm": "video/webm", ".mkv": "video/webm",
   ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac", ".jpg": "image/jpeg",
 };
-const PAGE: Record<string, string> = { "/": "index.html", "/studio.js": "studio.js", "/replay.js": "replay.js", "/studio.css": "studio.css" };
+const PAGE: Record<string, string> = { "/": "index.html", "/studio.js": "studio.js", "/replay.js": "replay.js", "/editing.js": "editing.js", "/studio.css": "studio.css" };
 const FONTS: Record<string, string> = {
   "inter-400": "inter/files/inter-latin-400-normal", "inter-600": "inter/files/inter-latin-600-normal", "inter-700": "inter/files/inter-latin-700-normal",
   "inter-ext-400": "inter/files/inter-latin-ext-400-normal", "cairo-600": "cairo/files/cairo-arabic-600-normal", "fraunces-900": "fraunces/files/fraunces-latin-900-normal",
@@ -76,6 +77,20 @@ export function readEvents(file: string, offset: number): { events: unknown[]; o
   }
 }
 
+/** A small JSON body, sent by the studio page itself. */
+async function body(req: http.IncomingMessage): Promise<unknown> {
+  // A form on another website can post here, but cannot fake these two.
+  if (req.headers.origin !== `http://${req.headers.host}`) throw new Refused(403, "only the studio page can edit");
+  if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) throw new Refused(415, "send JSON");
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req as AsyncIterable<Buffer>) {
+    if ((size += part.length) > 20_000) throw new Refused(413, "too large");
+    parts.push(part);
+  }
+  try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new Refused(400, "not JSON"); }
+}
+
 /** What the page needs to know about one project. */
 function snapshot(dir: string) {
   const t = readTimeline(dir);
@@ -83,6 +98,11 @@ function snapshot(dir: string) {
   const video = fs.statSync(path.join(dir, "output.mp4"), { throwIfNoEntry: false });
   let shown: { id: string; start: number; end: number }[] = [];
   try { shown = placeCaptions(t); } catch { /* captions are waiting to be run again */ }
+  const { undo, redo } = history(dir);
+  const plans = (["broll", "graphics", "music"] as const).flatMap((w) => {
+    const here = new Set(t.tracks[w].items.map((i) => i.id));
+    return ((t.tracks[w].params.plan ?? []) as { type: string; props: { text?: string; file?: string } }[]).filter((_, i) => !here.has(`${w}${String(i + 1).padStart(3, "0")}`)).map((p) => ({ worker: w, name: p.props?.text ?? p.props?.file ?? p.type }));
+  });
   const stamp = fs.existsSync(stampFile(dir)) ? fs.readFileSync(stampFile(dir), "utf8") : null;
   return {
     name: path.basename(dir), duration: t.duration, template: t.template, fps: t.fps,
@@ -90,6 +110,12 @@ function snapshot(dir: string) {
     tracks: Object.fromEntries(Object.entries(t.tracks).map(([w, tr]) => [w, { status: tr.status, updatedAt: tr.updatedAt, items: tr.items }])),
     output: { duration: map.duration, segments: map.segments.map((s) => ({ from: s.from / t.fps, to: s.to / t.fps })) },
     shown,
+    version: versionOf(t),
+    undo: undo.at(-1)?.label ?? null, redo: redo.at(-1)?.label ?? null,
+    /** Words a person has checked and corrected. */
+    fixed: Object.keys((t.tracks.words.params.fixes ?? {}) as object),
+    /** Planned items that are out of the edit because their words are cut. */
+    hidden: plans,
     video: video ? { version: Math.round(video.mtimeMs), current: stamp === renderStamp(t) } : null,
   };
 }
@@ -98,6 +124,7 @@ export async function startStudio({ projects, port }: { projects: string; port: 
   const thumbs = path.join(os.tmpdir(), "tapehands-thumbs");
   let queue: Promise<unknown> = Promise.resolve();
   let assetList: ReturnType<typeof assets> | null = null;
+  let editing: Promise<unknown> = Promise.resolve();
   const waves = new Map<string, Promise<number[]>>();
   const project = (name: string) => {
     const dir = inside(projects, name);
@@ -109,8 +136,9 @@ export async function startStudio({ projects, port }: { projects: string; port: 
     // Only this computer, and only by its own name: a website cannot point its own domain here.
     const host = (req.headers.host ?? "").replace(/:\d+$/, "");
     if (host !== "127.0.0.1" && host !== "localhost") throw new Refused(403, "open the studio on 127.0.0.1");
-    if (req.method !== "GET" && req.method !== "HEAD") throw new Refused(405, "the studio only reads");
-    if (req.headers["sec-fetch-site"] === "cross-site" && req.headers["sec-fetch-mode"] !== "navigate") throw new Refused(403, "not from another site");
+    const changes = req.method === "POST" && /^\/api\/project\/[^/]+\/edit$/.test(req.url ?? "");
+    if (req.method !== "GET" && req.method !== "HEAD" && !changes) throw new Refused(405, "this address only reads");
+    if (req.headers["sec-fetch-site"] === "cross-site" && (changes || req.headers["sec-fetch-mode"] !== "navigate")) throw new Refused(403, "not from another site");
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
     res.setHeader("cross-origin-resource-policy", "same-origin");
@@ -149,6 +177,16 @@ export async function startStudio({ projects, port }: { projects: string; port: 
     const log = path.join(dir, "events.jsonl");
     switch (parts[3]) {
       case undefined: return json(snapshot(dir));
+      case "edit": {
+        if (!changes) throw new Refused(405, "send edits with POST");
+        const request = Request.safeParse(await body(req));
+        if (!request.success) throw new Refused(400, request.error.issues[0]?.message ?? "not a valid edit");
+        // One at a time, so each edit sees the one before it.
+        const job = editing.then(() => edit(dir, request.data));
+        editing = job.catch(() => {});
+        const { problems } = await job.catch((e: Error) => { throw e instanceof Refusal ? new Refused(409, e.message) : e; });
+        return json({ problems, project: snapshot(dir) });
+      }
       case "output": return sendFile(req, res, path.join(dir, "output.mp4"));
       case "source": return sendFile(req, res, readTimeline(dir).source.path);
       case "wave": {
@@ -156,7 +194,7 @@ export async function startStudio({ projects, port }: { projects: string; port: 
         const file = fs.existsSync(clean) ? clean : readTimeline(dir).source.path;
         const key = `${file}|${fs.statSync(file).mtimeMs}`;
         if (!waves.has(key)) waves.set(key, pcm(file, 8000).then((s) => {
-          const n = 900, step = s.length / n;
+          const n = Math.min(12_000, Math.max(900, Math.round(s.length / 200))), step = s.length / n;
           return Array.from({ length: n }, (_, i) => { let top = 0; for (let j = Math.floor(i * step); j < (i + 1) * step; j++) top = Math.max(top, Math.abs(s[j] ?? 0)); return Math.round((top / 32768) * 100) / 100; });
         }));
         return json(await waves.get(key));

@@ -16,6 +16,10 @@ export const Takes = z.array(z.strictObject({
 }));
 export type Takes = z.infer<typeof Takes>;
 
+/** Changes a person made by hand, in order: a range to cut, or a range to keep. */
+export const Edits = z.array(z.strictObject({ keep: z.boolean(), start: z.number().finite().min(0), end: z.number().finite().min(0) }).refine((e) => e.end > e.start, { message: "end must be after start" }));
+export type Edits = z.infer<typeof Edits>;
+
 const HOLD = 0.12; // room for the last sound to fade
 const LEAD = 0.08; // room before the next word
 
@@ -53,6 +57,46 @@ export function takeCuts(words: Word[], takes: Takes, duration: number): { cut: 
       },
     };
   });
+}
+
+const ms = (n: number) => Math.round(n * 1000) / 1000;
+const number = (cuts: Omit<Cut, "id">[]): Cut[] => cuts.map((c, i) => ({ ...c, id: `cut${String(i + 1).padStart(3, "0")}` }));
+
+/**
+ * Put hand-made changes on top of the cuts. They are ranges of source time, so
+ * they survive the cutter running again. An edge that lands inside a word moves
+ * to whichever side of it is nearer: a word is kept whole or removed whole.
+ */
+export function applyEdits(words: Word[], cuts: Omit<Cut, "id">[], edits: Edits, duration: number): Cut[] {
+  let now = cuts.map((c) => ({ ...c }));
+  const snap = (at: number) => {
+    const w = words.find((x) => x.start < at && at < x.end);
+    return ms(Math.min(duration, w ? (at - w.start < w.end - at ? w.start : w.end) : at));
+  };
+  const hasWord = (from: number, to: number) => words.some((w) => w.end > from + 1e-6 && w.start < to - 1e-6);
+  for (const e of edits) {
+    let start = snap(e.start), end = snap(e.end);
+    if (end - start < 0.03) continue;
+    if (e.keep) {
+      now = now.flatMap((c) => {
+        if (c.end <= start || c.start >= end) return [c];
+        const props = { ...c.props, by: "user" as const };
+        // What is left over must be long enough to see.
+        return [{ ...c, props, end: start }, { ...c, props, start: end }].filter((p) => p.end - p.start >= 0.05);
+      });
+    } else {
+      // Take in neighbours that touch, and slivers too short to be anything but a flash.
+      const near = (c: Omit<Cut, "id">) => c.end >= start - 1e-6 && c.start <= end + 1e-6
+        || (c.end < start && start - c.end < 0.1 && !hasWord(c.end, start)) || (c.start > end && c.start - end < 0.1 && !hasWord(end, c.start));
+      const joined = now.filter(near);
+      const words = hasWord(start, end);
+      start = Math.min(start, ...joined.map((c) => c.start));
+      end = Math.max(end, ...joined.map((c) => c.end));
+      const old = joined[0]?.props;
+      now = [...now.filter((c) => !joined.includes(c)), { start, end, type: "cut" as const, props: { ...(old ?? {}), reason: words ? "other" as const : old?.reason ?? "other", by: "user" as const } }].sort((a, b) => a.start - b.start);
+    }
+  }
+  return number(now);
 }
 
 /** Any word that is partly removed. Must always be empty. */
@@ -94,7 +138,7 @@ export async function cutter(dir: string, t: Timeline, params: Record<string, un
       if (c.props.by === "claude") last.props = c.props;
     } else merged.push({ ...c });
   }
-  const cuts = merged.map((c, i) => ({ ...c, start: Math.round(c.start * 1000) / 1000, end: Math.min(t.duration, Math.round(c.end * 1000) / 1000), id: `cut${String(i + 1).padStart(3, "0")}` }));
+  const cuts = applyEdits(words, merged.map((c) => ({ ...c, start: ms(c.start), end: Math.min(t.duration, ms(c.end)) })), Edits.parse(params.edits ?? []), t.duration);
   const clipped = clippedWords(words, cuts, t.duration, t.fps);
   if (clipped.length) throw new Error(`refusing cuts that clip words: ${clipped.map((w) => `${w.id} "${w.props.text}"`).join(", ")}`);
   for (const c of cuts) logEvent(dir, "cutter", "cut", c.id, { start: c.start, end: c.end, reason: c.props.reason, by: c.props.by });

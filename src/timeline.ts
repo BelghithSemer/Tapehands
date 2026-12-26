@@ -43,7 +43,7 @@ export const CutItem = z.strictObject({
   type: z.literal("cut"),
   props: z.strictObject({
     reason: z.enum(["silence", "false-start", "repeated-take", "filler", "other"]),
-    by: z.enum(["script", "claude"]),
+    by: z.enum(["script", "claude", "user"]),
     note: z.string().optional(),
   }),
 }).refine(ordered, orderedMsg);
@@ -272,8 +272,18 @@ async function withLock<T>(dir: string, fn: () => T): Promise<T> {
  * recorded fingerprints differ and the track is correctly marked stale.
  */
 export async function writeTrack<W extends Worker>(dir: string, worker: W, basis: Timeline, items: Items<W>, params: Record<string, unknown>): Promise<Timeline> {
+  return change(dir, worker, () => ({ items, params }), basis);
+}
+
+/**
+ * Read, change and save one track in a single locked step, for quick edits that
+ * depend on what is there now. `make` may also adjust other tracks' settings.
+ */
+export async function change<W extends Worker>(dir: string, worker: W, make: (t: Timeline) => { items: Items<W>; params: Record<string, unknown> }, from?: Timeline): Promise<Timeline> {
   return withLock(dir, () => {
     const t = readTimeline(dir);
+    const { items, params } = make(t);
+    const basis = from ?? t;
     const before = Object.fromEntries(WORKERS.map((w) => [w, t.tracks[w].status]));
     const inputs: Record<string, string> = {};
     for (const d of DEPENDS_ON[worker]) if (basis.tracks[d].updatedAt !== null) inputs[d] = fingerprint(basis.tracks[d].items);
