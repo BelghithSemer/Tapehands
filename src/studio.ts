@@ -8,6 +8,7 @@ import { ASSETS, assets } from "./assets.ts";
 import { edit, history, Refusal, Request, versionOf } from "./edit.ts";
 import { placeCaptions } from "./compose.ts";
 import { lookOf } from "./look.ts";
+import { styleOf } from "./compose.ts";
 import { hookVideo, readHooks } from "./hooks.ts";
 import { Answer, answer, boardFile, isCurrent, readStoryboard, stillFile } from "./storyboard.ts";
 import { readTimeline, timelinePath, timeMapOf } from "./timeline.ts";
@@ -115,6 +116,7 @@ function snapshot(dir: string) {
     output: { duration: map.duration, segments: map.segments.map((s) => ({ from: s.from / t.fps, to: s.to / t.fps })) },
     shown,
     look: lookOf(t.tracks.graphics.params),
+    captionBottom: styleOf(t).bottom,
     version: versionOf(t),
     undo: undo.at(-1)?.label ?? null, redo: redo.at(-1)?.label ?? null,
     /** Words a person has checked and corrected. */

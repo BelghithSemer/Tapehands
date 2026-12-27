@@ -146,7 +146,7 @@ function drawWave() {
   const x = wave.length > 3000 ? 1 : 2;
   const c = el("canvas", { width: wave.length * x, height: 48 });
   const g = c.getContext("2d");
-  g.fillStyle = "#130a33";
+  g.fillStyle = "#141414";
   const top = Math.max(0.05, ...wave);
   wave.forEach((v, i) => { const h = Math.max(1, (v / top) * 38); g.fillRect(i * x, 24 - h / 2, x === 1 ? 1 : 1.3, h); });
   lanes.voice.strips[0]?.node.replaceChildren(c);
@@ -165,22 +165,21 @@ function reveal() {
   for (const g of goneLayer.children) g.hidden = Boolean(playing) && c.shown !== "all" && !c.ranges.some(([a, b]) => Math.abs(a - g.dataset.start) < 0.05 && Math.abs(b - g.dataset.end) < 0.05);
 }
 
-/* ---------- hands ---------- */
+/* ---------- pointers ---------- */
 
-const HAND = `<svg viewBox="0 0 26 30"><path d="M5.2 3.6c0-3 4-3 4.2 0l.7 8.2 1-.1c.2-2.300 3.200-2.300 3.500-.1l.1.600c.5-1.900 3.100-1.800 3.400.200l.1.800c.7-1.500 2.900-1.200 3.200.600l.9 5.300c.4 2.700-.300 4.300-1.500 5.900l-9.800 1.600c-2.900-1.700-5.500-4.800-7.900-8.500-1.300-2.100 1-3.900 2.700-2.300l1.200 1.200z" fill="FILL" stroke="#10241f" stroke-width="1.500" stroke-linejoin="round"/><path d="m11.500 26.300 9.300-1.600.7 3.800-9.300 1.500z" fill="#fbf0d9" stroke="#10241f" stroke-width="1.200"/></svg>`;
-const FILL = { words: "#e4defc", voice: "#7d8bff", cutter: "#ff5b2e", colour: "#f04fe0", broll: "#a4e635", captions: "#ffb02e", graphics: "#ff3f74", music: "#7de8c3", checker: "#d98a55" };
-const hands = {};
+const POINTER = `<svg viewBox="0 0 20 25"><path d="M2 2v17.5l4.300-4 2.900 6.700 3.100-1.300-2.900-6.600h6z" fill="var(--c)" stroke="#fff" stroke-width="1.500" stroke-linejoin="round"/></svg>`;
+const pointers = {};
 for (const w of WORKERS) {
-  const h = el("div", { className: "hand parked" });
-  h.innerHTML = HAND.replace("FILL", FILL[w]);
+  const h = el("div", { className: "pointer parked" });
+  h.innerHTML = POINTER;
   h.append(el("span", { textContent: NAMES[w] }));
   h.style.setProperty("--c", colour(w));
-  $("#hands").append(h);
-  hands[w] = { node: h, timers: [] };
+  $("#pointers").append(h);
+  pointers[w] = { node: h, timers: [] };
 }
 
 function put(w, x, y, ms, sweep = false) {
-  const h = hands[w].node;
+  const h = pointers[w].node;
   h.classList.toggle("sweep", sweep);
   h.classList.toggle("flip", x > innerWidth - 110);
   h.style.setProperty("--t", `${calm.matches ? 0 : ms}ms`);
@@ -188,14 +187,14 @@ function put(w, x, y, ms, sweep = false) {
 }
 function park(w, ms = 450) {
   const r = cards[w].li.getBoundingClientRect();
-  hands[w].node.classList.add("parked");
+  pointers[w].node.classList.add("parked");
   put(w, r.right - 14, r.top + r.height / 2 - 9, ms);
 }
-const parkAll = (ms = 0) => WORKERS.forEach((w) => { hands[w].timers.forEach(clearTimeout); hands[w].timers = []; park(w, ms); });
+const parkAll = (ms = 0) => WORKERS.forEach((w) => { pointers[w].timers.forEach(clearTimeout); pointers[w].timers = []; park(w, ms); });
 
-/** Send a worker's hand through some places, then home. */
+/** Send a worker's pointer through some places, then home. */
 function send(w, stops, rest = 900) {
-  const h = hands[w];
+  const h = pointers[w];
   if (!h) return;
   acted = Date.now();
   h.timers.forEach(clearTimeout);
@@ -210,7 +209,7 @@ function send(w, stops, rest = 900) {
 }
 /** While the finished reel plays, every worker points at what it made. */
 let pointing = false;
-const spot = {}; // the item each hand was last sent to
+const spot = {}; // the item each pointer was last sent to
 function point(t) {
   const on = mode === "finished" && P.video?.current && !video.paused && !playing && !calm.matches && Date.now() - acted > 2500;
   if (!on) { if (pointing) { pointing = false; for (const w of WORKERS) { delete spot[w]; park(w); } } return; }
@@ -219,7 +218,7 @@ function point(t) {
   const over = (w, key, x, y) => {
     if (spot[w] === key) return;
     spot[w] = key;
-    hands[w].node.classList.remove("parked");
+    pointers[w].node.classList.remove("parked");
     put(w, s.left + Math.min(0.93, Math.max(0.05, x / 1080)) * s.width, s.top + Math.min(0.94, Math.max(0.04, y / 1920)) * s.height, 340);
   };
   const now = (w) => P.tracks[w].items.filter((i) => i.props.x !== undefined && t >= i.start - LEAD + (i.props.delay ?? 0) && t < i.end).at(-1);
@@ -229,15 +228,15 @@ function point(t) {
     else if (spot[w]) { delete spot[w]; park(w); }
   }
   const c = P.tracks.captions.items.find((c) => t >= c.start && t < c.end);
-  if (c) over("captions", c.id, 700, 1235);
+  if (c) over("captions", c.id, 700, P.captionBottom + 15);
   for (const w of ["words", "voice", "colour", "cutter", "music"]) {
     if (!P.tracks[w].items.length) continue;
     const p = inLane(w, t);
-    hands[w].node.classList.remove("parked");
+    pointers[w].node.classList.remove("parked");
     put(w, p.x + 2, p.y - 6, 0);
   }
 }
-let acted = 0; // when a hand last acted out an event
+let acted = 0; // when a pointer last acted out an event
 
 const inLane = (w, t) => { const r = lanes[w].lane.getBoundingClientRect(), v = $("#scroller").getBoundingClientRect(); return { x: Math.min(v.right, Math.max(v.left, r.left + (t / P.duration) * r.width)), y: r.top + r.height * 0.55 }; };
 const onCard = (w) => { const r = cards[w].li.getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.5 }; };

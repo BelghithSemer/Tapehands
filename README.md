@@ -71,7 +71,7 @@ node C:\path\to\Tapehands\src\cli.ts studio --open
 
 A page on your own computer, at http://127.0.0.1:4848/. It shows each worker's progress, your assets, the words, the storyboard, the action log, the movement of what is on screen with its real values, the colours, the timeline with one colour per worker, and the video. While the finished video plays, each worker points at what it made. Leave it open while Claude edits and it follows along.
 
-- **Space** replays how the reel was made, with one labelled hand per worker. Waiting time is removed. Click a line in the log, or drag the slider, to go to that moment.
+- **Space** replays how the reel was made, with one labelled mouse pointer per worker. Waiting time is removed. Click a line in the log, or drag the slider, to go to that moment.
 - **F** is full screen.
 - **Finished video** is the last export. **Quick preview** plays the original clip with the current cuts and captions, before you render. It has no colour, pictures or music. A reel without a speaker shows its storyboard there instead.
 

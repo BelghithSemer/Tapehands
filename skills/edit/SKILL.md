@@ -17,6 +17,8 @@ Run every command from the user's project folder. `T` below stands for `node "${
    - Stray fillers ("um", "euh", "يعني" used as filler) only when they stand alone.
    Keep deliberate repetition, lists and emphasis. When unsure, keep it. What is left must still read as whole sentences.
 
+   If the user asked for a length, also remove whole passages until about that much speech is left (`reason` `other`). Keep one line of thought: a first sentence that makes people stay, the main point, one or two proofs, and what to do next. Every sentence you keep must be complete, and must not depend on one you removed. Never join pieces so that they say something the speaker did not mean. Show the user the text that is left, and wait for their agreement before planning scenes.
+
    Write the list to `projects/<name>/takes.json`, `[]` if there is nothing to remove:
    ```json
    [{ "from": "w0009", "to": "w0014", "text": "The secret is to cut the...", "reason": "false-start", "note": "why" }]
@@ -30,6 +32,7 @@ Run every command from the user's project folder. `T` below stands for `node "${
    - Read [scenes.md](scenes.md) and write `projects/<name>/plan.json`. Then run `T plan <name> projects/<name>/plan.json` and fix whatever it refuses.
    - Change the picture every 3 to 5 seconds, on a word that matters. Stay on the speaker for the first line and for personal moments.
    - Landscape source: the face fills the screen when cropped to `full`. Prefer `card` for talking and `corner` for titles; both keep the full width.
+   - Green screen: if `tracks.colour.params.green` in timeline.json is 0.5 or more, never show the green cloth. Use the `cutout` layout with a `ground` from the first word to the last, changing the `ground` with each new idea.
    - Use a file only if it shows what is being said. With nothing suitable, use titles, counters and speaker layouts; never a vaguely related picture, and never download one without asking.
    - On-screen text: at most five words, taken from the speech. Never add a fact, number or claim the speaker did not say.
    - Music only from `assets/`, and only files named in a `SOURCES.md` that states their licence. The command refuses others. Never write that note yourself unless the user tells you the licence.
