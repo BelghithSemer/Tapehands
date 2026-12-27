@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { measure, phrases, silences } from "../audio.ts";
@@ -5,6 +6,7 @@ import { logEvent } from "../events.ts";
 import type { Range } from "../timemap.ts";
 import type { Timeline, Word } from "../timeline.ts";
 import { pcm, run, tools, wav } from "../tools.ts";
+import { align, split, type Line } from "../narrate.ts";
 
 export interface RawWord { text: string; confidence: number; mark: number; lang: string }
 
@@ -121,16 +123,30 @@ export async function words(dir: string, t: Timeline, params: Record<string, unk
   const samples = await pcm(t.source.path, RATE);
   const level = measure(samples, RATE);
   const quiet = silences(level, 0.12);
-  const list = phrases(level, Math.min(t.duration, samples.length / RATE));
+  // A narrated reel was written first: its words are known, and only their times are listened for.
+  const written = params.lines as Line[] | undefined;
+  const list: Range[] = written ?? phrases(level, Math.min(t.duration, samples.length / RATE));
 
   const common = ["-m", tools.model(), "-t", "8"];
   const heard: { words: RawWord[]; placed: Range[] }[] = [];
   let previous = allowed[0]!;
+  // Times inside a line that has not changed are kept, so one new line does not mean listening to all of them.
+  const memory = path.join(dir, "work", "lines");
+  const remembered = new Set<string>();
   for (let i = 0; i < list.length; i++) {
     const p = list[i]!;
     const from = Math.max(0, p.start - 0.25);
     const to = Math.min(samples.length / RATE, p.end + 0.25);
     const base = path.join(work, `phrase-${String(i).padStart(3, "0")}`);
+    const cache = written && path.join(memory, `heard-${createHash("sha1").update(written[i]!.text).update(Buffer.from(samples.slice(Math.round(p.start * RATE), Math.round(p.end * RATE)).buffer)).digest("hex").slice(0, 16)}.json`);
+    if (cache) {
+      remembered.add(path.basename(cache));
+      if (fs.existsSync(cache)) {
+        const k = JSON.parse(fs.readFileSync(cache, "utf8")) as { words: RawWord[]; placed: Range[] };
+        heard.push({ words: k.words, placed: k.placed.map((x) => ({ start: x.start + p.start, end: x.end + p.start })) });
+        continue;
+      }
+    }
     fs.writeFileSync(`${base}.wav`, wav(samples.slice(Math.round(from * RATE), Math.round(to * RATE)), RATE));
 
     let lang = forced;
@@ -154,6 +170,11 @@ export async function words(dir: string, t: Timeline, params: Record<string, unk
     // is faster and still reliable; tighter ones skip and repeat sentences.
     const context = params.fullWindow ? 0 : Math.min(1500, Math.max(768, Math.ceil(((to - from) * 50 + 512) / 64) * 64));
     let r = await listen(context);
+    if (written) {
+      const texts = split(written[i]!.text);
+      const times = align(texts, r.words.map((w, k) => ({ text: w.text, ...r.placed[k]! })), p);
+      r = { words: texts.map((text) => ({ text, lang, mark: 0, confidence: 1 })), placed: times, problem: null };
+    }
     if (r.problem && context > 0 && context < 1500) {
       logEvent(dir, "words", "retry", `phrase ${i}`, { why: r.problem });
       const full = await listen(0);
@@ -163,9 +184,12 @@ export async function words(dir: string, t: Timeline, params: Record<string, unk
       console.warn(`check phrase ${i} (${p.start.toFixed(1)}-${p.end.toFixed(1)} s): ${r.problem}`);
       logEvent(dir, "words", "warning", `phrase ${i}`, { why: r.problem });
     }
+    if (cache) fs.writeFileSync(cache, JSON.stringify({ words: r.words, placed: r.placed.map((x) => ({ start: x.start - p.start, end: x.end - p.start })) }));
     logEvent(dir, "words", "transcribe", `phrase ${i}`, { start: ms(p.start), end: ms(p.end), lang, words: r.words.length });
     heard.push(r);
   }
+
+  if (written) for (const f of fs.readdirSync(memory)) if (f.startsWith("heard-") && !remembered.has(f)) fs.rmSync(path.join(memory, f), { force: true });
 
   const items: Word[] = [];
   heard.forEach((h) => {

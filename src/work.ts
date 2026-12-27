@@ -25,7 +25,7 @@ export async function work(dir: string, worker: Worker, set: Record<string, unkn
     else if (worker === "captions") await writeTrack(dir, "captions", t, captions(t, params), params);
     else if (worker === "colour") await writeTrack(dir, "colour", t, await colour(t, params), params);
     else if (worker === "broll") await writeTrack(dir, "broll", t, resolvePlan("broll", t, params.plan ?? [], !strict), params);
-    else if (worker === "graphics") await writeTrack(dir, "graphics", t, resolvePlan("graphics", t, params.plan ?? [], !strict), params);
+    else if (worker === "graphics") await writeTrack(dir, "graphics", t, resolvePlan("graphics", { ...t, tracks: { ...t.tracks, graphics: { ...t.tracks.graphics, params } } }, params.plan ?? [], !strict), params);
     else if (worker === "music") await writeTrack(dir, "music", t, resolvePlan("music", t, params.plan ?? [], !strict), params);
     else throw new Error(`${worker} arrives in a later phase`);
   } catch (e) {
@@ -33,6 +33,16 @@ export async function work(dir: string, worker: Worker, set: Record<string, unkn
     throw e;
   }
   console.log(`${worker.padEnd(9)} done in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+}
+
+/** Put saved plans on a new recording of the same script. Returns the lists that no longer fit. */
+export async function replan(dir: string): Promise<string[]> {
+  const problems: string[] = [];
+  for (const w of ["broll", "graphics", "music"] as const) {
+    const plan = readTimeline(dir).tracks[w].params.plan as unknown[] | undefined;
+    if (plan?.length) await work(dir, w).catch((e: Error) => problems.push(e.message));
+  }
+  return problems;
 }
 
 /** Run workers that are empty or stale, in order. */

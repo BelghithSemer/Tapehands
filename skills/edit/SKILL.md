@@ -34,8 +34,15 @@ Run every command from the user's project folder. `T` below stands for `node "${
    - On-screen text: at most five words, taken from the speech. Never add a fact, number or claim the speaker did not say.
    - Music only from `assets/`, and only files named in a `SOURCES.md` that states their licence. The command refuses others. Never write that note yourself unless the user tells you the licence.
 
-5. Run `T refresh <name>`, then `T render <name>` in the background. It ends with PASS or FAIL for each measured check.
+5. Agree on the storyboard before rendering. Skip this if the user said not to wait, or wants captions only.
+   - Run `T refresh <name>`, then `T storyboard <name>`. It makes a still of every scene. Look at each one and fix what is wrong first: covered text or faces, an empty half, a picture that does not fit. Run it again after each fix; only changed scenes are made again.
+   - Tell the user the storyboard is ready in the studio, under **Storyboard** (`/tapehands:studio <name>` if it is not open). **Then stop and wait.** They can also answer in the chat.
+   - When they reply, run `T storyboard <name>` again: it lists each answer and note. Make the changes in plan.json, run `T plan`, and show the storyboard again. Approved scenes stay approved while they look the same. When they approve in the chat, run `T approve <name>`.
 
-6. Check it, following [checking.md](checking.md): `T check <name> --restart`, look at every frame it lists, add what you see, then `T fix <name>`. Two fix rounds at most.
+6. Run `T refresh <name>`, then `T render <name>` in the background. It ends with PASS or FAIL for each measured check. After the first time, only what changed is drawn again.
 
-7. Tell the user where the file is, which assets you used, what you removed and why, what the checker fixed, what is still wrong, and anything that needs their ear.
+7. Check it, following [checking.md](checking.md): `T check <name> --restart`, look at every frame it lists, add what you see, then `T fix <name>`. Two fix rounds at most.
+
+8. Tell the user where the file is, which assets you used, what you removed and why, what the checker fixed, what is still wrong, and anything that needs their ear.
+
+If the user gives more clips as other openings for the same reel, follow [hooks.md](hooks.md) after step 8.

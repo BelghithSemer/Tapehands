@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { assetName, PAPER, paperCss, paperScene } from "./paper.ts";
+import { assetName, paperCss, paperScene, shots } from "./paper.ts";
+import { lookOf } from "./look.ts";
+import { early, type Piece } from "./reuse.ts";
 import { ffmpeg, probe, ROOT } from "./tools.ts";
 import { ASSETS } from "./assets.ts";
 import { mapRange, sourceToOutput } from "./timemap.ts";
@@ -24,7 +26,19 @@ export function captionStyle(params: Record<string, unknown>): CaptionStyle {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const sec = (n: number) => String(Math.round(n * 10000) / 10000);
 
+/** Bottom edge of captions that sit above the pictures. */
+export const TOP_BOTTOM = 500;
+/** Caption style of a project: its template and look, then what was set by hand. */
+export function styleOf(t: Timeline) {
+  if (t.template !== "paper") return captionStyle(t.tracks.captions.params);
+  const look = lookOf(t.tracks.graphics.params);
+  return captionStyle({ accent: look.accent, size: 78, ...(look.captions === "top" ? { bottom: TOP_BOTTOM } : {}), ...t.tracks.captions.params });
+}
+
 export interface PlacedCaption { id: string; start: number; end: number }
+
+/** With a split screen, captions sit on the join between the halves. */
+export const SPLIT_BOTTOM = 1010;
 
 /** Captions in output time, starting on the frame that contains the first word. */
 export function placeCaptions(t: Timeline): PlacedCaption[] {
@@ -72,8 +86,10 @@ async function copyAssets(t: Timeline, out: string): Promise<void> {
   }));
 }
 
-/** Write the HyperFrames project: the cut clip, its sound, and captions on top. */
-export async function compose(dir: string, t: Timeline): Promise<string> {
+export interface Composition { out: string; pieces: Piece[]; everything: string }
+
+/** Write the HyperFrames project: the cut clip with captions on top. The sound is added after the picture. */
+export async function compose(dir: string, t: Timeline): Promise<Composition> {
   const out = path.join(dir, "work", "render");
   fs.mkdirSync(path.join(out, "fonts"), { recursive: true });
   const css = FONTS.map(([family, file, range]) => {
@@ -85,20 +101,29 @@ export async function compose(dir: string, t: Timeline): Promise<string> {
 
   const map = timeMapOf(t);
   const paper = t.template === "paper";
-  const style = captionStyle(paper ? { accent: PAPER.accent, size: 78, ...t.tracks.captions.params } : t.tracks.captions.params);
+  const look = lookOf(t.tracks.graphics.params);
+  const style = styleOf(t);
   if (paper) {
     await copyAssets(t, out);
-    await ffmpeg(["-f", "lavfi", "-i", `color=${PAPER.ground}:s=${WIDTH}x${HEIGHT}`, "-vf", "noise=c0s=9:c0_seed=11:allf=0,gblur=sigma=0.7", "-frames:v", "1", "-update", "1", path.join(out, "ground.png")]);
+    await ffmpeg(["-f", "lavfi", "-i", `color=${look.light}:s=${WIDTH}x${HEIGHT}`, "-vf", look.edges === "clean" ? "null" : "noise=c0s=9:c0_seed=11:allf=0,gblur=sigma=0.7", "-frames:v", "1", "-update", "1", path.join(out, "ground.png")]);
   }
-  const scene = paper ? paperScene(t, map, (f) => `media/${assetName(f)}`) : { html: "", script: "" };
+  const split = paper && !t.source.faceless ? shots(t, map, 0.12).filter((s) => s.layout === "split") : [];
+  const scene = paper ? paperScene(t, map, (f) => `media/${assetName(f)}`) : { html: "", script: "", pieces: t.source.faceless ? [] : [{ id: "base", start: 0, end: map.duration, code: "", intro: 0, outro: 0, footage: true }] };
   const placed = placeCaptions(t);
+  const captions: Piece[] = [];
   const clips = t.tracks.captions.items.map((c, i) => {
     const p = placed[i]!;
     // Plain inline spans, not isolated ones, so English inside Arabic keeps its reading order.
     const text = c.props.words.map((w, j) => (j === c.props.key ? `<span class="key">${esc(w.text)}</span>` : esc(w.text))).join(" ");
-    return `<div id="${c.id}" class="clip caption" data-start="${sec(p.start)}" data-duration="${sec(p.end - p.start)}" data-track-index="2"><p dir="${c.props.dir}">${text}</p></div>`;
+    const mid = (p.start + p.end) / 2;
+    const seam = split.some((s) => mid >= s.start && mid < s.end) ? ` style="height:${SPLIT_BOTTOM - SAFE.top}px"` : "";
+    const inner = `${seam}><p dir="${c.props.dir}">${text}</p></div>`;
+    // Numbered by its place in the list, so the name is left out of what makes it the same.
+    captions.push({ id: "caption", start: p.start, end: p.end, code: inner, intro: 0.12, outro: 0 });
+    return `<div id="${c.id}" class="clip caption" data-start="${early(p.start)}" data-duration="${sec(early(p.end) - early(p.start))}" data-track-index="2"${inner}`;
   }).join("\n");
 
+  // The length needs all its decimals: rounded to four, some lengths make the renderer add a frame.
   const html = `<!doctype html>
 <html lang="${esc(t.tracks.words.items[0]?.props.lang ?? "en")}">
 <head>
@@ -116,14 +141,13 @@ body{background:#000}
 .caption p[dir=ltr]{letter-spacing:-.015em}
 .key{color:${style.accent}}
 .caption{z-index:20}
-${paper ? paperCss : ""}</style>
+${paper ? paperCss(look) : ""}</style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="${sec(map.duration)}" data-fps="${t.fps}" data-width="${WIDTH}" data-height="${HEIGHT}">
+<div id="root" data-composition-id="main" data-start="0" data-duration="${map.duration.toFixed(6)}" data-fps="${t.fps}" data-width="${WIDTH}" data-height="${HEIGHT}">
 ${paper ? '<img id="ground" src="ground.png" alt="">' : ""}
 ${t.source.faceless || paper ? "" : `<video id="base" src="base.mp4" data-start="0" data-duration="${sec(map.duration)}" data-track-index="0" muted playsinline></video>`}
 ${scene.html}
-<audio id="sound" src="base.wav" data-start="0" data-duration="${sec(map.duration)}" data-track-index="1"></audio>
 ${clips}
 </div>
 <script>
@@ -145,5 +169,9 @@ document.fonts.ready.then(() => Promise.all([document.fonts.load('800 40px "TH L
 </html>
 `;
   fs.writeFileSync(path.join(out, "index.html"), html);
-  return out;
+  // What every frame shares. If any of this changes, nothing can be used again.
+  const styles = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+  const everything = JSON.stringify([1, styles, t.template, t.source.path, t.source.bytes, t.source.focus, t.source.hdr, t.tracks.colour.items[0]?.props ?? null]);
+  const stamp = (code: string) => t.tracks.broll.items.concat(t.tracks.graphics.items.filter((i) => i.type === "row") as never[]).filter((i) => code.includes(`media/${assetName(i.props.file)}`)).map((i) => { const s = fs.statSync(path.join(ASSETS, i.props.file)); return `${i.props.file}:${s.size}:${s.mtimeMs}`; }).join();
+  return { out, everything, pieces: [...scene.pieces.map((p) => ({ ...p, code: p.code + stamp(p.code) })), ...captions] };
 }

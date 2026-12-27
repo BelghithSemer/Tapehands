@@ -4,6 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { TOOLS, ROOT, run, tools } from "./tools.ts";
+import { python, voiceEnv, voiceReady } from "./narrate.ts";
 
 interface Download { name: string; url: string; sha256: string; to: string; unzip?: boolean; windowsOnly?: boolean }
 
@@ -48,4 +49,18 @@ if (process.platform !== "win32") console.log("On macOS and Linux, install ffmpe
 await Promise.all(DOWNLOADS.filter((d) => process.platform === "win32" || !d.windowsOnly).map(get));
 console.log("checking  Chrome for rendering");
 await run(process.execPath, [tools.hyperframes(), "browser", "ensure"], { cwd: ROOT, env: { HYPERFRAMES_NO_TELEMETRY: "1" } });
+// Natural voices for reels without a speaker. Only when asked for: npm run setup -- voice
+if (process.argv.includes("voice")) {
+  if (voiceReady()) console.log("ok        natural voices");
+  else {
+    console.log("download  natural voices, Kokoro 82M (354 MB) and its Python packages");
+    const home = path.join(TOOLS, "voice");
+    await run(process.platform === "win32" ? "python" : "python3", ["-m", "venv", home]);
+    await run(python(), ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "kokoro-onnx==0.7.0", "soundfile==0.14.0"]);
+    const test = path.join(home, "test.wav");
+    await run(process.execPath, [tools.hyperframes(), "tts", "Bonjour", "--voice", "ff_siwis", "--output", test], { env: voiceEnv() });
+    fs.rmSync(test);
+    fs.writeFileSync(path.join(home, ".done"), new Date().toISOString());
+  }
+}
 console.log(`Ready. FFmpeg: ${tools.ffmpeg()}\nWhisper: ${tools.whisper()}`);

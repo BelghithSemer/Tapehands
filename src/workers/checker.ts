@@ -6,7 +6,7 @@ import puppeteer from "puppeteer-core";
 import { z } from "zod";
 import { placeCaptions, SAFE } from "../compose.ts";
 import { logEvent } from "../events.ts";
-import { shots } from "../paper.ts";
+import { grounds, PUSH, shots } from "../paper.ts";
 import { mapRange, outputToSource, sourceToOutput } from "../timemap.ts";
 import { Fix, timeMapOf, WORKERS, type Finding, type Timeline, type Worker } from "../timeline.ts";
 import { ffmpeg, run, tools } from "../tools.ts";
@@ -17,13 +17,14 @@ export const ROUNDS = 2;
 /** Identifies what a render was made from, so an old output.mp4 is never checked against a new edit. */
 export function renderStamp(t: Timeline): string {
   const tracks = WORKERS.filter((w) => w !== "checker").map((w) => [w, t.tracks[w].items, w === "captions" ? t.tracks[w].params : null]);
-  return createHash("sha1").update(JSON.stringify([t.template, t.source.focus, tracks])).digest("hex");
+  const look = t.tracks.graphics.params.look;
+  return createHash("sha1").update(JSON.stringify([t.template, t.source.focus, tracks, ...(look ? [look] : [])])).digest("hex");
 }
 export const stampFile = (dir: string) => path.join(dir, "work", "rendered.txt");
 
 type Draft = { at: number; worker: Exclude<Worker, "checker">; problem: string; fix: Fix | null };
 
-export interface Box { id: string; kind: "title" | "label" | "count" | "caption" | "corner"; text: string; left: number; top: number; right: number; bottom: number; covered: boolean }
+export interface Box { id: string; kind: "title" | "label" | "count" | "steps" | "caption" | "corner"; text: string; left: number; top: number; right: number; bottom: number; covered: boolean }
 
 /** Problems with where things are, at one moment. */
 export function layoutProblems(boxes: Box[], t: Timeline, at: number): (Draft & { key: string })[] {
@@ -39,17 +40,17 @@ export function layoutProblems(boxes: Box[], t: Timeline, at: number): (Draft & 
     const room = limit.right - limit.left;
     if (b.left < limit.left || b.right > limit.right) {
       let fix: Fix | null = null;
-      if (item && item.type !== "speaker" && size) {
+      if (item && "x" in item.props && size) {
         if (wide > room) fix = { item: b.id, props: { x: 540, size: Math.floor((size * room * 0.97) / wide) } };
         else fix = { item: b.id, props: { x: Math.round(item.props.x + (b.left < limit.left ? limit.left - b.left + 8 : limit.right - b.right - 8)) } };
       }
       out.push({ key: `side:${b.id}`, at, worker, problem: `"${b.text}" runs outside the safe area at the side (${Math.round(b.left)} to ${Math.round(b.right)}, allowed ${SAFE.left} to ${SAFE.right})`, fix });
     }
     if (b.top < limit.top || b.bottom > limit.bottom) {
-      const fix = item && item.type !== "speaker" ? { item: b.id, props: { y: Math.round(item.props.y + (b.top < limit.top ? limit.top - b.top + 6 : limit.bottom - b.bottom - 6)) } } : null;
+      const fix = item && "y" in item.props ? { item: b.id, props: { y: Math.round(item.props.y + (b.top < limit.top ? limit.top - b.top + 6 : limit.bottom - b.bottom - 6)) } } : null;
       out.push({ key: `end:${b.id}`, at, worker, problem: `"${b.text}" is under Instagram's buttons (${Math.round(b.top)} to ${Math.round(b.bottom)}, allowed ${SAFE.top} to ${SAFE.bottom})`, fix });
     }
-    if (b.covered) out.push({ key: `hidden:${b.id}`, at, worker, problem: `"${b.text}" is hidden behind something`, fix: item && item.type !== "speaker" ? { item: b.id, props: { layer: 9 } } : null });
+    if (b.covered) out.push({ key: `hidden:${b.id}`, at, worker, problem: `"${b.text}" is hidden behind something`, fix: item && "layer" in item.props ? { item: b.id, props: { layer: 9 } } : null });
   }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [a, b] = [boxes[i]!, boxes[j]!];
@@ -62,7 +63,7 @@ export function layoutProblems(boxes: Box[], t: Timeline, at: number): (Draft & 
     const mover = a.kind === "caption" || a.kind === "corner" ? b : a;
     const other = mover === a ? b : a;
     const item = planned(mover.id);
-    const fix = other.kind === "caption" && item && item.type !== "speaker" ? { item: mover.id, props: { y: Math.round(item.props.y - (mover.bottom - other.top) - 14) } } : null;
+    const fix = other.kind === "caption" && item && "y" in item.props ? { item: mover.id, props: { y: Math.round(item.props.y - (mover.bottom - other.top) - 14) } } : null;
     out.push({ key: `overlap:${[a.id, b.id].filter((x) => !x.startsWith("c")).join("+")}`, at, worker: "graphics", problem: `"${mover.text}" overlaps ${other.kind === "corner" ? "the speaker" : `"${other.text}"`}`, fix });
   }
   return out;
@@ -86,12 +87,15 @@ async function measureLayout(dir: string, t: Timeline): Promise<Draft[]> {
       if (tries > 100) throw new Error("the composition did not load, so the layout could not be checked");
       await new Promise((r) => setTimeout(r, 200));
     }
-    const kinds = Object.fromEntries(t.tracks.graphics.items.filter((i) => ["title", "label", "count"].includes(i.type)).map((i) => [i.id, i.type]));
+    const kinds = Object.fromEntries(t.tracks.graphics.items.filter((i) => ["title", "label", "count", "steps"].includes(i.type)).map((i) => [i.id, i.type]));
     const corners = shots(t, map, 0.12).flatMap((s, k) => (s.layout === "corner" ? [`speaker-${k}`] : []));
     // Starts are skipped for half a second: things are meant to be off screen while they fly in.
     const begins = t.tracks.graphics.items.map((i) => [i.id, Math.max(0, sourceToOutput(map, i.start)! - 0.12) + ("delay" in i.props ? i.props.delay : 0)] as const);
+    // While one page pushes the other away, everything is on its way in or out.
+    const turning = grounds(t, map).filter((g) => g.start > 0);
     const seen = new Map<string, Draft>();
     for (let at = 0.1; at < map.duration - 0.05; at += 0.2) {
+      if (turning.some((g) => at > g.start - 0.02 && at < g.start + PUSH + 0.02)) continue;
       const boxes = (await page.evaluate((time: number, kindOf: Record<string, string>, cornerIds: string[], settling: string[]) => {
         const g = globalThis as any;
         g.__timelines.main.time(time);
@@ -168,8 +172,8 @@ const OWNER: Record<string, Draft["worker"]> = {
   "captions do not overlap": "captions", "captions in the safe area": "captions", loudness: "voice",
 };
 
-/** Moments worth looking at: the middle of every stretch in which the layout stays the same. */
-export function moments(t: Timeline, most = 18): number[] {
+/** Every stretch in which the layout stays the same, in output time. */
+export function stretches(t: Timeline): [number, number][] {
   const map = timeMapOf(t);
   const edges = new Set([0, map.duration]);
   for (const s of t.source.faceless ? [] : shots(t, map, 0.12)) edges.add(s.start);
@@ -179,9 +183,14 @@ export function moments(t: Timeline, most = 18): number[] {
     if (end) edges.add(Math.min(map.duration, end));
   }
   const list = [...edges].sort((a, b) => a - b);
-  let spans = list.slice(1).map((e, i) => [list[i]!, e] as const).filter(([a, b]) => b - a > 0.45);
+  return list.slice(1).map((e, i): [number, number] => [list[i]!, e]).filter(([a, b]) => b - a > 0.45);
+}
+
+/** Moments worth looking at: one in every stretch. */
+export function moments(t: Timeline, most = 18): number[] {
+  let spans = stretches(t);
   // Long stretches get a look every four seconds.
-  spans = spans.flatMap(([a, b]) => { const n = Math.ceil((b - a) / 4); return Array.from({ length: n }, (_, k) => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n] as const); });
+  spans = spans.flatMap(([a, b]) => { const n = Math.ceil((b - a) / 4); return Array.from({ length: n }, (_, k): [number, number] => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]); });
   while (spans.length > most) spans.splice(spans.reduce((s, [a, b], i) => (b - a < spans[s]![1] - spans[s]![0] ? i : s), 0), 1);
   // Late in the stretch, when everything has landed.
   return spans.map(([a, b]) => a + (b - a) * 0.65);

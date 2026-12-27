@@ -91,3 +91,13 @@ export function wav(samples: Int16Array, rate = 16000): Buffer {
   head.write("data", 36); head.writeUInt32LE(bytes, 40);
   return Buffer.concat([head, Buffer.from(samples.buffer, samples.byteOffset, bytes)]);
 }
+
+/** Put a finished file in place of the old one. Windows refuses for a moment while a virus scanner or a player reads it. */
+export function replaceFile(from: string, to: string): void {
+  for (let tries = 0; ; tries++) {
+    try { return fs.renameSync(from, to); } catch (e) {
+      if (tries >= 40 || !["EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}

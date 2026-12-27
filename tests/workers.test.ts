@@ -159,7 +159,7 @@ describe("scene plans", () => {
     const s = paperScene(u, timeMapOf(u), (f) => f);
     expect(s.html).toContain("&lt;b&gt; <b>hi</b>");
     const at = sourceToOutput(timeMapOf(u), 5.3)! - 0.12;
-    expect(s.script).toContain(`},${Math.round(at * 1000) / 1000});`);
+    expect(s.script).toContain(`},${Math.floor(at * 1e4 + 1e-3) / 1e4});`);
   });
   it("tears paper the same way every time", () => expect(torn(400, 300, 12, 3)).toBe(torn(400, 300, 12, 3)));
 });

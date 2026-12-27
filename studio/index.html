@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tapehands studio</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b433c'/%3E%3Cpath d='M4 20 26 8l2 5L6 25z' fill='%23f2cf63'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23150b3d'/%3E%3Cpath d='M4 20 26 8l2 5L6 25z' fill='%2339ff88'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/studio.css">
 </head>
 <body>
@@ -12,42 +12,53 @@
   <h1>Tapehands</h1>
   <label class="pick"><span class="quiet">Project</span><select id="project"></select></label>
   <p id="state" role="status"></p>
+  <div id="dots" aria-hidden="true"></div>
   <div class="actions">
-    <button id="replay" class="main"><span id="replay-text">Replay the edit</span> <kbd>Space</kbd></button>
     <button id="stop" hidden>Back to now</button>
     <button id="full">Full screen <kbd>F</kbd></button>
+    <button id="replay"><span id="replay-text">Replay the edit</span> <kbd>Space</kbd></button>
+    <a id="export" class="main" download hidden>Save video</a>
   </div>
 </header>
 <main>
-  <section id="workers" aria-labelledby="h-workers"><h2 id="h-workers">Workers</h2><ol></ol></section>
-  <section id="preview" aria-label="Preview">
-    <div class="tabs" role="group" aria-label="What to preview">
-      <button data-mode="finished" aria-pressed="false">Finished video</button>
-      <button data-mode="quick" aria-pressed="false">Quick preview</button>
+  <section id="workers" class="panel" aria-labelledby="h-workers"><h2 id="h-workers">Workers</h2><ol></ol></section>
+  <section id="side" class="panel">
+    <div class="tabs" role="tablist" aria-label="Details">
+      <button role="tab" id="tab-assets" aria-controls="assets" aria-selected="true">Library</button>
+      <button role="tab" id="tab-text" aria-controls="text" aria-selected="false" tabindex="-1">Words</button>
+      <button role="tab" id="tab-board" aria-controls="board" aria-selected="false" tabindex="-1">Storyboard</button>
     </div>
+    <ul id="assets" role="tabpanel" aria-labelledby="tab-assets" tabindex="0"></ul>
+    <div id="text" role="tabpanel" aria-labelledby="tab-text" hidden>
+      <div id="words" role="listbox" aria-multiselectable="true" aria-label="What was said" tabindex="0"></div>
+      <div id="word-bar"></div>
+    </div>
+    <div id="board" role="tabpanel" aria-labelledby="tab-board" hidden></div>
+  </section>
+  <section id="actions" class="panel" aria-labelledby="h-log"><h2 id="h-log">Actions</h2><ol id="log" tabindex="0"></ol></section>
+  <section id="motion" class="panel idle" aria-labelledby="h-motion">
+    <h2 id="h-motion">Motion</h2>
+    <p id="moving" class="quiet">Nothing is moving here</p>
+    <div id="curve"></div>
+    <div id="values"></div>
+  </section>
+  <section id="colours" class="panel" aria-labelledby="h-colours"><h2 id="h-colours">Colours</h2><div id="swatches"></div><p>Frame <output id="frame">0</output></p></section>
+  <section id="preview" aria-label="Preview">
     <div id="screen">
       <video id="video" playsinline preload="metadata"></video>
+      <img id="scene" alt="" hidden>
       <p id="caption" hidden></p>
       <p id="blank" hidden></p>
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
     </div>
+    <div class="tabs" role="group" aria-label="What to preview">
+      <button data-mode="finished" aria-pressed="false">Finished video</button>
+      <button data-mode="quick" aria-pressed="false">Quick preview</button>
+    </div>
     <p id="note" class="quiet"></p>
+    <p id="openings" hidden></p>
   </section>
-  <section id="side">
-    <div class="tabs" role="tablist" aria-label="Details">
-      <button role="tab" id="tab-text" aria-controls="text" aria-selected="true">Words</button>
-      <button role="tab" id="tab-log" aria-controls="log" aria-selected="false" tabindex="-1">Action log</button>
-      <button role="tab" id="tab-assets" aria-controls="assets" aria-selected="false" tabindex="-1">Assets</button>
-    </div>
-    <div id="text" role="tabpanel" aria-labelledby="tab-text">
-      <div id="words" role="listbox" aria-multiselectable="true" aria-label="What was said" tabindex="0"></div>
-      <div id="word-bar"></div>
-    </div>
-    <ol id="log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden></ol>
-    <ul id="assets" role="tabpanel" aria-labelledby="tab-assets" tabindex="0" hidden></ul>
-  </section>
-</main>
-<section id="bench" aria-labelledby="h-bench">
+<section id="bench" class="panel" aria-labelledby="h-bench">
   <div class="bench-head">
     <h2 id="h-bench">Timeline</h2>
     <p id="detail" class="quiet">Click a strip to see what it is.</p>
@@ -64,6 +75,7 @@
     <div id="scroller"><div id="track" role="slider" tabindex="0" aria-label="Position in the original clip" aria-valuemin="0"><div id="ruler"></div><div id="rows"></div><div id="playhead"></div></div></div>
   </div>
 </section>
+</main>
 <div id="hands" aria-hidden="true"></div>
 <script type="module" src="/studio.js"></script>
 </body>

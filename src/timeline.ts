@@ -4,6 +4,8 @@ import path from "node:path";
 import { z } from "zod";
 import { buildTimeMap, type TimeMap } from "./timemap.ts";
 import { logEvent } from "./events.ts";
+import { replaceFile } from "./tools.ts";
+import { Look, TONES } from "./look.ts";
 
 export const WORKERS = ["words", "voice", "cutter", "broll", "colour", "captions", "graphics", "music", "checker"] as const;
 export type Worker = (typeof WORKERS)[number];
@@ -68,19 +70,24 @@ const place = {
   enter: z.enum(["pop", "rise", "drop", "left", "right", "fade"]).default("pop"),
 };
 
+const share = z.number().min(0).max(1);
 const MediaProps = z.strictObject({
   ...place,
   /** Path inside assets/. */
   file: z.string().min(1).refine((f) => !/^([a-z]:|[\\/])|\.\./i.test(f), { message: "file must stay inside assets/" }),
   /** Seconds into a clip where it starts. */
   from: z.number().min(0).default(0),
-  shape: z.enum(["torn", "circle", "full"]).default("torn"),
-  /** Height divided by width. Only torn prints use it; "full" covers the frame. */
+  shape: z.enum(["torn", "circle", "full", "half", "phone", "window", "plain"]).default("torn"),
+  /** Height divided by width of the picture. "full" and "half" have their own; a phone or browser window is drawn around it. */
   ratio: z.number().positive().default(0.75),
   /** Part of the picture to show: centre (0-1) and zoom. */
   crop: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1) }).default({ x: 0.5, y: 0.5, zoom: 1 }),
   move: z.enum(["none", "zoom-in", "zoom-out", "spin"]).default("none"),
-});
+  /** Go closer to one point of a screenshot, `delay` seconds after it arrives. */
+  focus: z.strictObject({ x: share, y: share, zoom: z.number().min(1).max(5), delay: z.number().min(0).default(0.8) }).optional(),
+  /** Outline a part of a screenshot: left, top, width and height as shares of the picture. */
+  mark: z.strictObject({ x: share, y: share, w: share, h: share, delay: z.number().min(0).default(1.2) }).optional(),
+}).refine((p) => !p.focus || p.move === "none", { message: "use focus or move, not both" });
 export const BrollItem = z.strictObject({ ...base, type: z.enum(["image", "clip"]), props: MediaProps }).refine(ordered, orderedMsg);
 
 export const GraphicItem = z.discriminatedUnion("type", [
@@ -88,10 +95,14 @@ export const GraphicItem = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("title"), props: z.strictObject({ ...place, text: z.string().min(1), size: z.number().min(24).max(400) }) }),
   z.strictObject({ ...base, type: z.literal("label"), props: z.strictObject({ ...place, text: z.string().min(1), size: z.number().min(24).max(120) }) }),
   z.strictObject({ ...base, type: z.literal("count"), props: z.strictObject({ ...place, from: z.number(), to: z.number(), prefix: z.string().default(""), suffix: z.string().default(""), size: z.number().min(24).max(500), seconds: z.number().positive().default(0.8) }) }),
-  /** How the speaker is shown: filling the frame, as a torn print, or small in a circle. */
-  z.strictObject({ ...base, type: z.literal("speaker"), props: z.strictObject({ layout: z.enum(["full", "card", "corner"]), focusY: z.number().min(0).max(1).default(0.35), zoom: z.number().min(1).max(3).default(1) }) }),
+  /** How the speaker is shown: filling the frame, as a torn print, small in a circle, in the lower half, or cut out of a green screen. */
+  z.strictObject({ ...base, type: z.literal("speaker"), props: z.strictObject({ layout: z.enum(["full", "card", "corner", "split", "cutout"]), focusY: z.number().min(0).max(1).default(0.35), zoom: z.number().min(1).max(3).default(1) }) }),
   /** The same cut-out repeated in a line, landing one after another. */
   z.strictObject({ ...base, type: z.literal("row"), props: z.strictObject({ ...place, file: z.string().min(1).refine((f) => !/^([a-z]:|[\\/])|\.\./i.test(f)), count: z.number().int().min(2).max(20), every: z.number().positive().default(0.1) }) }),
+  /** What is behind everything: the light, dark or strong colour of the look. */
+  z.strictObject({ ...base, type: z.literal("ground"), props: z.strictObject({ tone: z.enum(TONES) }) }),
+  /** "Step 2 of 5". */
+  z.strictObject({ ...base, type: z.literal("steps"), props: z.strictObject({ now: z.number().int().min(1), of: z.number().int().min(2).max(9), text: z.string().default(""), y: z.number().default(300) }) }),
 ]).refine(ordered, orderedMsg);
 
 export const MusicItem = z.strictObject({
@@ -243,7 +254,7 @@ export function writeTimeline(dir: string, t: Timeline): void {
   if (!checked.success) throw new Error(`refusing to write an invalid timeline:\n${z.prettifyError(checked.error)}`);
   const tmp = `${timelinePath(dir)}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(checked.data, null, 2) + "\n");
-  fs.renameSync(tmp, timelinePath(dir));
+  replaceFile(tmp, timelinePath(dir));
 }
 
 async function withLock<T>(dir: string, fn: () => T): Promise<T> {

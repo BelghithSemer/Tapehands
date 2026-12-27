@@ -1,5 +1,7 @@
 import { actor, advance, describe, isolate, NAMES, schedule, stateAfter, WORKERS } from "/replay.js";
 import { editing } from "/editing.js";
+import { storyboard } from "/storyboard.js";
+import { LEAD, leadOf, motion, moves, prepare } from "/motion.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -33,7 +35,10 @@ for (const w of [...WORKERS, "render"]) {
   const li = el("li", { className: "worker" }, el("b", { textContent: NAMES[w] }), status, note, el("i"));
   li.style.setProperty("--c", colour(w));
   $("#workers ol").append(li);
-  cards[w] = { li, status, note };
+  const dot = el("i");
+  dot.style.setProperty("--c", colour(w));
+  $("#dots").append(dot);
+  cards[w] = { li, status, note, dot };
 }
 
 const TEXT = { waiting: "Waiting", running: "Working", ready: "Done", stale: "Out of date", failed: "Stopped", empty: "Waiting" };
@@ -54,8 +59,9 @@ function drawWorkers() {
     c.note.textContent = isolate(s.note) || (status === "ready" && items ? `${items} item${items === 1 ? "" : "s"}` : "Nothing yet");
     const away = playing ? 0 : P?.hidden.filter((h) => h.worker === w).length;
     if (away) c.note.textContent = `${items} placed, ${away} hidden with cut words`;
-    c.note.title = c.note.textContent;
-    c.li.style.setProperty("--p", status === "running" && s.progress && P ? s.progress / P.duration : 0);
+    c.li.title = c.note.textContent;
+    c.dot.className = status;
+    c.li.style.setProperty("--p", status === "running" && s.progress && P ? s.progress / P.duration : status === "ready" || status === "stale" ? 1 : 0);
   }
 }
 
@@ -64,7 +70,7 @@ function drawWorkers() {
 const lanes = {};
 $("#rows").append(...WORKERS.map((w) => {
   const inner = el("div", { className: "in" });
-  const lane = el("div", { className: "lane" }, inner);
+  const lane = el("div", { className: w === "cutter" ? "lane over" : "lane" }, inner);
   lane.style.setProperty("--c", colour(w));
   const name = el("div", { textContent: NAMES[w] });
   name.style.setProperty("--c", colour(w));
@@ -94,7 +100,9 @@ function label(w, i) {
   if (w === "voice") return `Cleaned voice, ${p.lufs} LUFS`;
   if (w === "colour") return `One grade: gamma ${p.gamma}, contrast ${p.contrast}, saturation ${p.saturation}`;
   if (w === "cutter") return `${p.by === "user" ? "Your cut" : `Cut: ${String(p.reason).replaceAll("-", " ")}`}, ${(i.end - i.start).toFixed(1)} s`;
-  if (i.type === "speaker") return `Speaker: ${{ full: "full frame", card: "torn print", corner: "circle" }[p.layout]}`;
+  if (i.type === "ground") return `Background: ${p.tone}`;
+  if (i.type === "steps") return `Step ${p.now} of ${p.of}`;
+  if (i.type === "speaker") return `Speaker: ${{ full: "full frame", card: "torn print", corner: "circle", split: "lower half", cutout: "cut out" }[p.layout]}`;
   if (i.type === "count") return `${p.prefix}${p.from} to ${p.to}${p.suffix}`;
   return (p.text ?? p.file ?? i.type).replaceAll("*", "").replaceAll("\n", " ");
 }
@@ -115,7 +123,7 @@ function drawTimeline() {
     const roomy = tall / deep > 0.6;
     L.strips = list.map((p, i) => {
       const px = ((p.end - p.start) / P.duration) * wide;
-      const s = el("div", { className: `strip${px > 14 ? " torn" : ""}${px < 26 || !roomy ? " thin" : ""}`, title: p.label, dir: "auto" });
+      const s = el("div", { className: `strip${px < 26 || !roomy ? " thin" : ""}`, title: p.label, dir: "auto" });
       if (px >= 26 && roomy) s.append(el("bdi", { textContent: p.label }));
       const top = (rows[i] / deep) * 100;
       s.style.cssText = `left:${share(p.start)};width:max(3px,${share(p.end - p.start)});top:calc(${top}% + 2px);height:calc(${100 / deep}% - 3px)`;
@@ -138,7 +146,7 @@ function drawWave() {
   const x = wave.length > 3000 ? 1 : 2;
   const c = el("canvas", { width: wave.length * x, height: 48 });
   const g = c.getContext("2d");
-  g.fillStyle = "#10241f";
+  g.fillStyle = "#130a33";
   const top = Math.max(0.05, ...wave);
   wave.forEach((v, i) => { const h = Math.max(1, (v / top) * 38); g.fillRect(i * x, 24 - h / 2, x === 1 ? 1 : 1.3, h); });
   lanes.voice.strips[0]?.node.replaceChildren(c);
@@ -160,7 +168,7 @@ function reveal() {
 /* ---------- hands ---------- */
 
 const HAND = `<svg viewBox="0 0 26 30"><path d="M5.2 3.6c0-3 4-3 4.2 0l.7 8.2 1-.1c.2-2.300 3.200-2.300 3.500-.1l.1.600c.5-1.900 3.100-1.800 3.400.200l.1.800c.7-1.500 2.900-1.200 3.200.600l.9 5.300c.4 2.700-.300 4.300-1.500 5.900l-9.800 1.600c-2.900-1.700-5.500-4.800-7.900-8.500-1.300-2.100 1-3.900 2.700-2.300l1.200 1.200z" fill="FILL" stroke="#10241f" stroke-width="1.500" stroke-linejoin="round"/><path d="m11.500 26.300 9.300-1.600.7 3.800-9.300 1.500z" fill="#fbf0d9" stroke="#10241f" stroke-width="1.200"/></svg>`;
-const FILL = { words: "#f2cf63", voice: "#8ccfe6", cutter: "#ff8f70", colour: "#f3a9cb", broll: "#b5dc74", captions: "#fbf0d9", graphics: "#c8b3fb", music: "#f7b04a", checker: "#79dcb9" };
+const FILL = { words: "#e4defc", voice: "#7d8bff", cutter: "#ff5b2e", colour: "#f04fe0", broll: "#a4e635", captions: "#ffb02e", graphics: "#ff3f74", music: "#7de8c3", checker: "#d98a55" };
 const hands = {};
 for (const w of WORKERS) {
   const h = el("div", { className: "hand parked" });
@@ -189,6 +197,7 @@ const parkAll = (ms = 0) => WORKERS.forEach((w) => { hands[w].timers.forEach(cle
 function send(w, stops, rest = 900) {
   const h = hands[w];
   if (!h) return;
+  acted = Date.now();
   h.timers.forEach(clearTimeout);
   h.timers = [];
   h.node.classList.remove("parked");
@@ -199,6 +208,37 @@ function send(w, stops, rest = 900) {
   }
   h.timers.push(setTimeout(() => park(w), at + rest));
 }
+/** While the finished reel plays, every worker points at what it made. */
+let pointing = false;
+const spot = {}; // the item each hand was last sent to
+function point(t) {
+  const on = mode === "finished" && P.video?.current && !video.paused && !playing && !calm.matches && Date.now() - acted > 2500;
+  if (!on) { if (pointing) { pointing = false; for (const w of WORKERS) { delete spot[w]; park(w); } } return; }
+  pointing = true;
+  const s = $("#screen").getBoundingClientRect();
+  const over = (w, key, x, y) => {
+    if (spot[w] === key) return;
+    spot[w] = key;
+    hands[w].node.classList.remove("parked");
+    put(w, s.left + Math.min(0.93, Math.max(0.05, x / 1080)) * s.width, s.top + Math.min(0.94, Math.max(0.04, y / 1920)) * s.height, 340);
+  };
+  const now = (w) => P.tracks[w].items.filter((i) => i.props.x !== undefined && t >= i.start - LEAD + (i.props.delay ?? 0) && t < i.end).at(-1);
+  for (const w of ["broll", "graphics"]) {
+    const i = now(w);
+    if (i) over(w, i.id, i.props.x + (w === "broll" ? 0.36 : 0.3) * i.props.w, i.props.y + (w === "broll" ? 90 : 40));
+    else if (spot[w]) { delete spot[w]; park(w); }
+  }
+  const c = P.tracks.captions.items.find((c) => t >= c.start && t < c.end);
+  if (c) over("captions", c.id, 700, 1235);
+  for (const w of ["words", "voice", "colour", "cutter", "music"]) {
+    if (!P.tracks[w].items.length) continue;
+    const p = inLane(w, t);
+    hands[w].node.classList.remove("parked");
+    put(w, p.x + 2, p.y - 6, 0);
+  }
+}
+let acted = 0; // when a hand last acted out an event
+
 const inLane = (w, t) => { const r = lanes[w].lane.getBoundingClientRect(), v = $("#scroller").getBoundingClientRect(); return { x: Math.min(v.right, Math.max(v.left, r.left + (t / P.duration) * r.width)), y: r.top + r.height * 0.55 }; };
 const onCard = (w) => { const r = cards[w].li.getBoundingClientRect(); return { x: r.left + r.width * 0.45, y: r.top + r.height * 0.5 }; };
 
@@ -285,7 +325,7 @@ function drawAssets() {
   if (!assetList.length) $("#assets").append(el("li", { className: "empty quiet", textContent: "Put images, clips and music in the assets folder. They will show up here." }));
 }
 
-const TABS = ["text", "log", "assets"];
+const TABS = ["assets", "text", "board"];
 function tab(name) {
   for (const t of TABS) {
     $(`#tab-${t}`).setAttribute("aria-selected", t === name);
@@ -315,7 +355,7 @@ function setMode(next, keep = true) {
   const src = mode === "finished" ? `${base}/output?v=${P.video.version}` : `${base}/source`;
   document.querySelectorAll("[data-mode]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.mode === mode); if (b.dataset.mode === "finished") b.disabled = !P.video; });
   $("#note").textContent = mode === "quick"
-    ? P.source.faceless ? "Captions only. This reel has no camera footage." : "Cuts and captions only. No colour, pictures or music."
+    ? P.source.faceless ? (P.storyboard ? "The storyboard, with the voice. Render to see it move." : "Captions only. This reel has no camera footage.") : "Cuts and captions only. No colour, pictures or music."
     : P.video.current ? "" : "This video is older than the edit. Render again to update it.";
   const blank = mode === "quick" && !P.source.found ? "The original clip has been moved or deleted." : "";
   $("#blank").hidden = !blank;
@@ -341,6 +381,9 @@ document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => setMo
 const seek = (t) => { const s = Math.min(P.duration - 0.05, Math.max(0, t)); video.currentTime = mode === "finished" ? toOutput(s) : s; };
 
 let captionShown = null;
+let stillShown;
+let chosenItem = null; // picked on the timeline, so its movement stays in view
+const move = motion({ $, el });
 function drawFrame() {
   requestAnimationFrame(drawFrame);
   drawPlay();
@@ -355,11 +398,23 @@ function drawFrame() {
   $("#playhead").hidden = mode === "finished" && !P.video?.current; // an older video does not match these cuts
   if (zoom > 1 && !video.paused) { const s = $("#scroller"), x = (t / P.duration) * s.scrollWidth; if (x < s.scrollLeft || x > s.scrollLeft + s.clientWidth) s.scrollLeft = x - s.clientWidth * 0.15; }
   if (!playing) hand.follow(t);
+  point(t);
+  const chosen = chosenItem ?? ["graphics", "broll"].flatMap((w) => P.tracks[w].items).filter((i) => moves(i) && toOutput(i.start) - leadOf(i) + (i.props.delay ?? 0) <= toOutput(t) && t < i.end).sort((a, b) => a.start + (a.props.delay ?? 0) - b.start - (b.props.delay ?? 0)).at(-1);
+  move.draw(chosen, chosen ? toOutput(t) - toOutput(chosen.start) + leadOf(chosen) - (chosen.props.delay ?? 0) : 0, chosen ? label(P.tracks.broll.items.includes(chosen) ? "broll" : "graphics", chosen).split("/").at(-1) : "");
+  const frame = `${Math.round((mode === "finished" ? video.currentTime : toOutput(t)) * P.fps)} of ${Math.round(P.output.duration * P.fps)}`;
+  if ($("#frame").textContent !== frame) $("#frame").textContent = frame;
   $("#playhead").style.left = `${(t / P.duration) * 100}%`;
   $("#track").setAttribute("aria-valuenow", t.toFixed(1));
   $("#track").setAttribute("aria-valuetext", clock(t));
   $("#clock").textContent = `${clock(mode === "finished" ? video.currentTime : t)} / ${clock(mode === "finished" ? P.output.duration : P.duration)}`;
-  const on = mode === "quick" && (!playing || state.workers.captions.shown === "all");
+  // Without footage there is nothing to film, so the stills stand in for it. They already show the captions.
+  const still = mode === "quick" && P.source.faceless && P.storyboard && (!playing || state.workers.graphics.shown === "all") ? P.storyboard.scenes.findLast((s) => s.start <= toOutput(t) + 0.02) ?? P.storyboard.scenes[0] : null;
+  if (still?.look !== stillShown) {
+    stillShown = still?.look;
+    $("#scene").hidden = !still;
+    if (still) $("#scene").src = `/api/project/${encodeURIComponent(P.name)}/still/${still.look}`;
+  }
+  const on = mode === "quick" && !still && (!playing || state.workers.captions.shown === "all");
   const cap = on ? P.tracks.captions.items.find((c) => t >= c.start && t < c.end) : null;
   if (cap !== captionShown) {
     captionShown = cap;
@@ -413,7 +468,6 @@ function enterReplay() {
   $("#scrub-input").max = events.length;
   $("#detail").hidden = $("#cut-tools").hidden = $("#edit-tools").hidden = true;
   hand.chooseNone();
-  tab("log");
   parkAll(300);
   video.muted = true;
   setMode("quick", false);
@@ -480,6 +534,8 @@ $("#track").onpointerdown = (e) => {
   }
   $("#track").setPointerCapture(e.pointerId);
   strip?.classList.add("picked");
+  const it = ["broll", "graphics"].flatMap((w) => lanes[w].strips).find((s) => s.node === strip)?.item;
+  chosenItem = moves(it) ? it : null;
   $("#detail").textContent = strip?.dataset.what ?? "Click a strip to see what it is.";
   $("#detail").title = $("#detail").textContent;
   seek(at(e));
@@ -512,6 +568,8 @@ const hand = editing({
   cutLane: () => lanes.cutter.lane, rows: $("#rows"),
 });
 
+const board = storyboard({ $, el, clock, say, apply: applyProject, project: () => P, seek: (t) => { if (!playing) seek(t); } });
+
 $("#track").onkeydown = (e) => {
   const by = { ArrowLeft: -1, ArrowRight: 1, PageDown: -5, PageUp: 5, Home: -1e6, End: 1e6 }[e.key];
   if (!by || !P) return;
@@ -533,8 +591,8 @@ document.addEventListener("pointerdown", () => (byMouse = true), true);
 document.addEventListener("click", (e) => { if (byMouse) e.target.closest("button")?.blur(); byMouse = false; });
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "f" || e.key === "F") { if (!e.target.closest("select,input:not([type=range])")) { e.preventDefault(); full(); } }
-  else if (e.key === " " && !e.target.closest("button,select,input:not([type=range])")) { e.preventDefault(); if (!e.repeat) toggleReplay(); }
+  if (e.key === "f" || e.key === "F") { if (!e.target.closest("select,textarea,input:not([type=range])")) { e.preventDefault(); full(); } }
+  else if (e.key === " " && !e.target.closest("button,a,select,textarea,input:not([type=range])")) { e.preventDefault(); if (!e.repeat) toggleReplay(); }
   else if (e.key === "Escape" && playing && !document.fullscreenElement) leaveReplay();
 });
 
@@ -553,18 +611,31 @@ function drawState() {
 function applyProject(next) {
   const first = !P, edited = P && P.version !== next.version;
   P = next;
+  prepare(P);
+  chosenItem = null;
+  $("#swatches").replaceChildren(...[["Light", P.look.light], ["Dark", P.look.dark], ["Bold", P.look.bold], ["Accent", P.look.accent]].map(([name, c]) => { const i = el("i"); i.style.setProperty("--c", c); return el("div", { title: c }, i, name); }));
+  $("#export").hidden = !P.video;
+  if (P.video) { $("#export").href = `/api/project/${encodeURIComponent(P.name)}/output?v=${P.video.version}`; $("#export").download = `${P.name}.mp4`; }
   drawTimeline();
   if (first) setMode(P.video && (P.video.current || P.source.faceless) ? "finished" : "quick", false);
   else if (!playing) setMode(edited && !P.video?.current ? "quick" : mode);
   hand.draw();
+  board.draw();
+  drawOpenings();
   drawWorkers();
   drawState();
+}
+
+/** The same reel with other beginnings. They open on their own page: their times do not match this timeline. */
+function drawOpenings() {
+  $("#openings").hidden = !P.openings.length;
+  $("#openings").replaceChildren("Other openings:", ...P.openings.map((o) => el("a", { href: `/api/project/${encodeURIComponent(P.name)}/hook/${encodeURIComponent(o.name)}?v=${o.version}`, target: "_blank", textContent: o.name.startsWith(`${P.name}-`) ? o.name.slice(P.name.length + 1) : o.name })));
 }
 
 function connect(name) {
   live?.close();
   if (playing) leaveReplay();
-  P = null; wave = null; zoom = 1; $("#track").style.width = ""; hand.clear(); events = []; state = stateAfter([], 0);
+  P = null; chosenItem = null; wave = null; zoom = 1; $("#track").style.width = ""; hand.clear(); events = []; state = stateAfter([], 0);
   video.pause(); video.removeAttribute("src"); delete video.dataset.src; video.load();
   $("#state").textContent = "Opening";
   live = new EventSource(`/api/project/${encodeURIComponent(name)}/live`);

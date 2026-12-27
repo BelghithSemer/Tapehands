@@ -19,6 +19,7 @@ export function describe(e) {
     case "template": return `Look changed to ${e.target}`;
     case "start": return e.worker === "render" ? "Render started" : e.worker === "checker" ? "Checker is looking at the video" : `${who} started`;
     case "transcribe": return `Heard ${count(d.words ?? 0, "word")} (${d.lang ?? "?"}) at ${Math.round(d.start ?? 0)} s`;
+    case "speak": return `Read line ${d.line} of ${d.of}`;
     case "retry": return `Listened again: ${d.why ?? "unsure"}`;
     case "warning": return `Listen to this yourself: ${d.why ?? "unsure"}`;
     case "unsure-language": return `Not sure of the language, used ${d.using}`;
@@ -27,10 +28,14 @@ export function describe(e) {
     case "undo": return `You undid: ${d.label}`;
     case "redo": return `You redid: ${d.label}`;
     case "write-track": return `${who} placed ${count(d.items ?? 0, "item")}`;
+    case "approve": return `You approved ${e.detail?.scenes ?? 1} scene${e.detail?.scenes === 1 ? "" : "s"}`;
+    case "ask-change": return `You asked for a change: ${e.detail?.note ?? ""}`;
+    case "reopen": return "You took back an answer in the storyboard";
+    case "hook": return `Added the opening ${String(e.target).split("/").at(-1).replace(/\.mp4$/, "")}`;
     case "mark-stale": return `${NAMES[lane(e.target)] ?? lane(e.target)} is now out of date`;
     case "finding": return `Found: ${d.problem ?? "a problem"}`;
     case "send-fix": return `Sent a fix to ${NAMES[e.target] ?? e.target}`;
-    case "finish": return `Render finished, ${Math.round(d.seconds ?? 0)} s of video`;
+    case "finish": return d.scenes ? `Storyboard ready, ${d.scenes} scenes` : `Render finished, ${Math.round(d.seconds ?? 0)} s of video`;
     case "pass": return "All file checks passed";
     case "fail": return "A file check failed";
     case "error": return `${who} stopped: ${d.message ?? "error"}`;

@@ -6,6 +6,7 @@ import { buildTimeMap } from "./timemap.ts";
 import { change, fingerprint, readTimeline, type Cut, type Timeline } from "./timeline.ts";
 import { respell, work, type Fixes } from "./work.ts";
 import { applyEdits, clippedWords, Edits } from "./workers/cutter.ts";
+import { replaceFile } from "./tools.ts";
 
 /** What a person can do in the studio. Nothing here touches the source video. */
 export const Request = z.discriminatedUnion("do", [
@@ -31,7 +32,7 @@ export function history(dir: string): History {
 function remember(dir: string, h: History): void {
   const tmp = `${historyFile(dir)}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ undo: h.undo.slice(-100), redo: h.redo.slice(-100) }) + "\n");
-  fs.renameSync(tmp, historyFile(dir));
+  replaceFile(tmp, historyFile(dir));
 }
 
 /** Changes whenever the words or cuts do, so an edit made on an old picture is refused. */

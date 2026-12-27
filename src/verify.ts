@@ -1,5 +1,5 @@
 import path from "node:path";
-import { captionStyle, HEIGHT, placeCaptions, SAFE, WIDTH } from "./compose.ts";
+import { HEIGHT, placeCaptions, SAFE, styleOf, WIDTH } from "./compose.ts";
 import { sourceToOutput } from "./timemap.ts";
 import { readTimeline, timeMapOf } from "./timeline.ts";
 import { pcm, probe } from "./tools.ts";
@@ -47,7 +47,7 @@ export async function verify(dir: string): Promise<Check[]> {
   add("captions within 100 ms of word times", worst <= 0.1, `worst ${(worst * 1000).toFixed(0)} ms, sound offset in the file ${(soundLag * 1000).toFixed(1)} ms`);
   add("captions do not overlap", placed.every((c, i) => c.end > c.start && (i === 0 || c.start >= placed[i - 1]!.end - 1e-6)), `${placed.length} captions`);
 
-  const s = captionStyle(t.tracks.captions.params);
+  const s = styleOf(t);
   add("captions in the safe area", s.bottom <= SAFE.bottom, `bottom edge at ${s.bottom} of ${HEIGHT}, limit ${SAFE.bottom}`);
 
   const target = Number(t.tracks.voice.params.lufs ?? -14);

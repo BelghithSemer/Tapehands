@@ -3,6 +3,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { listAssets } from "./assets.ts";
+import { joinFrame, readHooks, renderHooks, saveHooks } from "./hooks.ts";
+import { answer, describeBoard, readStoryboard, storyboard } from "./storyboard.ts";
 import { logEvent } from "./events.ts";
 import { render } from "./render.ts";
 import { startStudio } from "./studio.ts";
@@ -12,23 +14,34 @@ import { verify } from "./verify.ts";
 import { addSeen, check, logFindings, ROUNDS, Seen, settingsFrom } from "./workers/checker.ts";
 import { Takes } from "./workers/cutter.ts";
 import { Plan } from "./workers/scenes.ts";
-import { refresh, respell, work, type Fixes } from "./work.ts";
+import { refresh, replan, respell, work, type Fixes } from "./work.ts";
+import { narrate, Script } from "./narrate.ts";
+import { Look } from "./look.ts";
 
 const HELP = `Tapehands
 
   edit <video> [--name n] [--language auto|ar|fr|en] [--stop-for-takes]
                                    (add --template plain for captions only)
                                    run everything and export the MP4
+  narrate <name> <script.json>     make a reel from a written script, read by a voice on this computer
+                                   (again with a changed script or voice: only new lines are read)
   transcript <project>             list the words with ids and times
   takes <project> <file.json>      save the takes to remove and re-cut
   assets                           list images, clips and sounds in ./assets
   template <project> paper|plain   choose the look
-  plan <project> <file.json>       place images, clips, graphics and sound on words
+  plan <project> <file.json>       place images, clips, graphics and sound on words, and set the colours
   run <project> <worker> [--set key=value ...]
                                    run one worker again
   fix-word <project> <id> <text>   correct a word Whisper got wrong
   refresh <project>                re-run whatever is out of date
-  render <project> [--quality draft|looks|high]
+  render <project> [--quality draft|looks|high] [--whole]
+                                   draws only what changed since the last render
+  storyboard <project>             make a still of every scene, and list the answers given
+  approve <project>                approve every scene that has no change request
+  hook <project> <video> [--name n] [--language auto|ar|fr|en]
+                                   add another opening; it becomes a project of its own
+  hooks <project> [--from w0012] [--quality q]
+                                   put every opening in front of the reel, from that word on
   check <project> [--restart]      look for problems and extract frames
   findings <project> <file.json>   add what you saw in the frames
   fix <project>                    send the fixes to the workers, render, check again (2 rounds at most)
@@ -48,10 +61,12 @@ function projectDir(name: string | undefined): string {
   throw new Error(`no project called "${name}" in ${PROJECTS}`);
 }
 
+const slugOf = (name: string) => name.normalize("NFC").replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[^\p{L}\p{N}]+/u, "") || "reel";
+
 async function create(video: string, name: string | undefined, language: string | undefined): Promise<string> {
   const source = path.resolve(video);
   if (!fs.existsSync(source)) throw new Error(`${source} does not exist`);
-  const slug = (name ?? path.parse(source).name).normalize("NFC").replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[^\p{L}\p{N}]+/u, "") || "reel";
+  const slug = slugOf(name ?? path.parse(source).name);
   const dir = path.join(PROJECTS, slug);
   const bytes = fs.statSync(source).size;
   if (fs.existsSync(timelinePath(dir))) {
@@ -130,8 +145,9 @@ async function fix(dir: string, quality: string | undefined): Promise<void> {
   await refresh(dir);
   // Keep the files Claude edits by hand in step with the timeline.
   const now = readTimeline(dir);
-  const plan = Object.fromEntries((["broll", "graphics", "music"] as const).map((w) => [w, now.tracks[w].params.plan ?? []]));
-  if (Object.values(plan).some((p) => (p as unknown[]).length)) fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan, null, 1) + "\n");
+  const look = now.tracks.graphics.params.look;
+  const plan = { ...(look ? { look } : {}), ...Object.fromEntries((["broll", "graphics", "music"] as const).map((w) => [w, now.tracks[w].params.plan ?? []])) };
+  if (Object.values(plan).some((p) => Array.isArray(p) && p.length)) fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan, null, 1) + "\n");
   if (changes.has("cutter")) fs.writeFileSync(path.join(dir, "takes.json"), JSON.stringify(now.tracks.cutter.params.takes ?? [], null, 1) + "\n");
   console.log(`rendered  ${await render(dir, { quality })}`);
   await inspect(dir, round + 1);
@@ -149,7 +165,7 @@ function settings(list: string[]): Record<string, unknown> {
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, language: { type: "string" }, "stop-for-takes": { type: "boolean" }, template: { type: "string" }, set: { type: "string", multiple: true }, quality: { type: "string" }, restart: { type: "boolean" }, port: { type: "string" }, open: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: { name: { type: "string" }, language: { type: "string" }, "stop-for-takes": { type: "boolean" }, template: { type: "string" }, set: { type: "string", multiple: true }, quality: { type: "string" }, restart: { type: "boolean" }, whole: { type: "boolean" }, from: { type: "string" }, port: { type: "string" }, open: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   const [command, a, b, ...rest] = positionals;
   if (!command || values.help) return console.log(HELP);
@@ -169,6 +185,17 @@ async function main(): Promise<void> {
       await refresh(dir);
       console.log(`rendered  ${await render(dir, values)}`);
       return report(dir);
+    }
+    case "narrate": {
+      if (!a || !b) throw new Error("narrate needs a name and a script file");
+      const parsed = Script.safeParse(JSON.parse(fs.readFileSync(b, "utf8")));
+      if (!parsed.success) throw new Error(`the script is not valid:\n${z.prettifyError(parsed.error)}`);
+      const slug = slugOf(a);
+      const dir = path.join(PROJECTS, slug);
+      await narrate(dir, slug, parsed.data);
+      await refresh(dir);
+      for (const p of await replan(dir)) console.warn(`the plan no longer fits: ${p}`);
+      return console.log(`project   ${dir}\n\n${transcript(readTimeline(dir))}`);
     }
     case "transcript": return console.log(transcript(readTimeline(projectDir(a))));
     case "takes": {
@@ -192,8 +219,9 @@ async function main(): Promise<void> {
     case "plan": {
       if (!b) throw new Error("plan needs a JSON file");
       const dir = projectDir(a);
-      const plan = z.strictObject({ broll: Plan.optional(), graphics: Plan.optional(), music: Plan.optional() }).parse(JSON.parse(fs.readFileSync(b, "utf8")));
-      for (const w of ["broll", "graphics", "music"] as const) if (plan[w]) await work(dir, w, { plan: plan[w] }, true);
+      const plan = z.strictObject({ broll: Plan.optional(), graphics: Plan.optional(), music: Plan.optional(), look: Look.partial().optional() }).parse(JSON.parse(fs.readFileSync(b, "utf8")));
+      if (plan.look) await work(dir, "graphics", { look: plan.look, ...(plan.graphics ? { plan: plan.graphics } : {}) }, true);
+      for (const w of ["broll", "graphics", "music"] as const) if (plan[w] && !(w === "graphics" && plan.look)) await work(dir, w, { plan: plan[w] }, true);
       return;
     }
     case "run": {
@@ -217,8 +245,44 @@ async function main(): Promise<void> {
       return console.log(`${w.id}: "${w.props.text}" is now "${text}". Run "refresh" then "render".`);
     }
     case "refresh": return refresh(projectDir(a));
+    case "storyboard": {
+      const dir = projectDir(a);
+      return console.log(describeBoard(dir, await storyboard(dir)));
+    }
+    case "approve": {
+      const dir = projectDir(a);
+      return console.log(describeBoard(dir, answer(dir, { look: "all", state: "approved", note: "" })));
+    }
+    case "hook": {
+      if (!b) throw new Error("hook needs a video file");
+      const main = projectDir(a);
+      const t = readTimeline(main);
+      const given = values.language ?? (t.tracks.words.params.language as string | undefined);
+      const dir = await create(b, `${path.basename(main)}-${values.name ?? path.parse(b).name}`, given);
+      if (readTimeline(dir).template !== t.template && !readTimeline(dir).source.faceless) writeTimeline(dir, { ...readTimeline(dir), template: t.template });
+      const old = readHooks(main);
+      if (!old.hooks.includes(path.basename(dir))) saveHooks(main, { ...old, hooks: [...old.hooks, path.basename(dir)] });
+      await refresh(dir, ["words", "voice", "colour", "cutter"]);
+      return console.log(`project   ${dir}\n\n${transcript(readTimeline(dir))}`);
+    }
+    case "hooks": {
+      const dir = projectDir(a);
+      if (values.from) {
+        await refresh(dir);
+        joinFrame(readTimeline(dir), values.from);
+        saveHooks(dir, { ...readHooks(dir), from: values.from });
+      }
+      for (const { file, checks } of await renderHooks(dir, path.dirname(dir), values.quality)) {
+        console.log(`rendered  ${file}`);
+        for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name}: ${c.detail}`);
+        if (!checks.every((c) => c.ok)) process.exitCode = 1;
+      }
+      return;
+    }
     case "render": {
       const dir = projectDir(a);
+      const asked = readStoryboard(dir)?.scenes.filter((s) => s.state === "change").length;
+      if (asked) console.warn(`note      ${asked} scene${asked === 1 ? " has" : "s have"} a change request in the storyboard`);
       console.log(`rendered  ${await render(dir, values)}`);
       return report(dir);
     }
