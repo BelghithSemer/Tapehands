@@ -83,7 +83,7 @@ $("#rows").append(goneLayer);
 
 /** Words are drawn as phrases: single words would be slivers. */
 function pieces(w, items) {
-  if (w !== "words") return items.map((i) => ({ start: i.start, end: i.end, label: label(w, i), item: i }));
+  if (w !== "words") return items.map((i) => ({ start: i.start, end: i.type === "sfx" ? Math.min(i.end, i.start + 0.4) : i.end, label: label(w, i), item: i }));
   const out = [];
   for (const i of items) {
     const last = out.at(-1);
@@ -126,7 +126,7 @@ function drawTimeline() {
       const s = el("div", { className: `strip${px < 26 || !roomy ? " thin" : ""}`, title: p.label, dir: "auto" });
       if (px >= 26 && roomy) s.append(el("bdi", { textContent: p.label }));
       const top = (rows[i] / deep) * 100;
-      s.style.cssText = `left:${share(p.start)};width:max(3px,${share(p.end - p.start)});top:calc(${top}% + 2px);height:calc(${100 / deep}% - 3px)`;
+      s.style.cssText = `left:${share(p.start)};width:max(3px,${share(p.end - p.start)});top:calc(${top}% + 2px);height:max(2px,calc(${100 / deep}% - 3px))`;
       s.dataset.what = `${NAMES[w]}, ${clock(p.start)} to ${clock(p.end)}: ${isolate(p.label)}`;
       return Object.assign(p, { node: s });
     });
